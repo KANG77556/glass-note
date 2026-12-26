@@ -1,6 +1,6 @@
 """가상 폰에서 앱을 실제로 눌러 보고 화면과 결과를 out/에 남긴다."""
 import os, re, subprocess, time, traceback
-ONLY = ['빠른 실행']
+ONLY = []
 PKG = 'kr.glassnote.app'; NAME = re.search(r'versionName=(\S+)', open('release/latest.txt').read()).group(1)
 os.makedirs('out', exist_ok=True); report = []
 def adb(*a, t=90):
