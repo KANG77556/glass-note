@@ -2,10 +2,11 @@
 <!-- 가상 폰 점검 전용. 적어 둔 글자를 말한 셈 치고 돌려주는 음성 인식이며 배포하지 않는다. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ci.ears">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 이 줄이 없으면 인식기가 업무 노트를 볼 수 없어 권한 오류를 낸다 -->
+    <queries><package android:name="kr.glassnote.app" /></queries>
     <application android:label="점검용 음성 인식">
         <service android:name="ci.Fake" android:exported="true">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
         </service>
-        <activity android:name="ci.Page" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
     </application>
 </manifest>

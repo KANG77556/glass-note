@@ -49,7 +49,7 @@ FOLDED, OPEN = (1248, 1972), (2448, 1848)
 sh('settings', 'put', 'system', 'screen_off_timeout', '1800000'); sh('input', 'keyevent', '82')
 sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(20); home()
 adb('install', '-r', f'release/glass-note-{NAME}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
-sh('pm', 'grant', 'ci.ears', 'android.permission.RECORD_AUDIO'); sh('cmd', 'appops', 'set', 'ci.ears', 'RECORD_AUDIO', 'allow'); sh('settings', 'put', 'secure', 'voice_recognition_service', 'ci.ears/ci.Fake'); adb('logcat', '-b', 'all', '-c')
+sh('pm', 'grant', 'ci.ears', 'android.permission.RECORD_AUDIO'); sh('settings', 'put', 'secure', 'voice_recognition_service', 'ci.ears/ci.Fake'); adb('logcat', '-b', 'all', '-c')
 
 def looks():
     screen(*FOLDED); app(); shot('01_main'); check('첫 화면', has('말하기') and has('문서 찍기') and has('최근 기록'))
