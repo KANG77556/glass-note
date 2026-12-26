@@ -1,5 +1,6 @@
 """가상 폰에서 앱을 실제로 눌러 보고 화면과 결과를 out/에 남긴다."""
 import os, re, subprocess, time, traceback
+ONLY = ['문서', '다른 방법']
 PKG = 'kr.glassnote.app'; NAME = re.search(r'versionName=(\S+)', open('release/latest.txt').read()).group(1)
 os.makedirs('out', exist_ok=True); report = []
 def adb(*a, t=90):
@@ -41,6 +42,7 @@ def home(): sh('input', 'keyevent', '3'); time.sleep(1.5)
 def screen(w, h, d=420): sh('wm', 'size', f'{w}x{h}'); sh('wm', 'density', str(d)); time.sleep(3)
 def crashes(): return [l for l in adb('logcat', '-d', '-b', 'crash').split('\n') if PKG in l]
 def step(name, f):
+    if ONLY and name not in ONLY: return
     sh('input', 'keyevent', '3'); app()
     try: f()
     except Exception: log('단계 오류', name, traceback.format_exc()[-500:])
@@ -104,12 +106,20 @@ def doc():
     sh('mkdir', '-p', '/sdcard/DCIM/Glasses'); adb('push', 'ci/doc.jpg', '/sdcard/DCIM/Glasses/doc.jpg'); sh('content', 'call', '--uri', 'content://media/', '--method', 'scan_volume', '--arg', 'external_primary')
     t0 = time.time(); time.sleep(3); shot('51_reading'); ok = wait('읽어 주기', 170); log('읽는 데 걸린 시간', round(time.time() - t0), '초'); shot('52_doc'); x = ' '.join(t for t, b, c in nodes()); open('out/doc.txt', 'w').write(x)
     check('글자 읽기', ok and '겨울방학 일정' in x and '교무기획부' in x and '학생과 학부모에게' in x); check('기한 찾기', '할 일에 넣기' in x and '오후 4시까지' in x, x[:120])
-    tap('할 일에 넣기'); check('할 일에 넣음', has('할 일에 넣었습니다')); tap('알겠어요'); tap('돌려서 읽기', scroll=4); check('돌려서 다시 읽기', wait('읽어 주기', 170)); shot('53_turned')
+    tap('할 일에 넣기'); check('할 일에 넣음', has('할 일에 넣었습니다')); tap('알겠어요'); tap('돌려서 읽기', scroll=4); ok = wait('읽어 주기', 200); x = ' '.join(t for t, b, c in nodes()); check('돌려서 다시 읽기', ok and '교무기획부' in x); shot('53_turned')
     tap('닫기', True) if has('닫기') else None; app(); shot('54_main'); check('첫 화면에 문서', has('(제출)')); tap('전체 보기'); shot('55_list'); tap('문서', True); check('문서만 거르기', not has('(제출)')); home()
 step('문서', doc)
 def picked():
     app(); tap('문서 찍기'); tap('사진 고르기'); time.sleep(3); shot('56_pick'); home()
-    app(); tap('문서 찍기'); tap('폰으로 찍기'); time.sleep(4); shot('57_camera'); home(); sh('am', 'force-stop', 'com.android.camera2')
+    app(); tap('문서 찍기'); tap('폰으로 찍기'); time.sleep(6); shot('57_camera')
+    top = lambda: ' '.join(re.findall(r'topResumedActivity=.*', sh('dumpsys', 'activity', 'activities')))
+    log('카메라 화면', top()); open('out/camera.txt', 'w').write(str(nodes()))
+    for k in range(4):
+        if 'kr.glassnote' in top(): break
+        x = nodes(); t = next((t for want in ('While using the app', 'Allow', 'NEXT', 'Next', 'Done', 'Shutter') for t, b, c in x if t == want), None)
+        if not t: log('카메라 단추 없음', [t for t, b, c in x if t][:12]); break
+        tap(t, True); time.sleep(3)
+    shot('58_after_camera'); log('찍은 뒤', top()); time.sleep(25); shot('59_camera_result'); x = ' '.join(t for t, b, c in nodes()); check('폰으로 찍기에서 돌아옴', '글자를 찾지 못했습니다' in x or '읽어 주기' in x, x[:150]); home()
 step('다른 방법', picked)
 def quick():
     home(); speech('메모 어시스턴트 단추'); sh('cmd', 'role', 'add-role-holder', '--user', '0', 'android.app.role.ASSISTANT', PKG); sh('input', 'keyevent', '219'); check('측면 버튼(어시스턴트)', wait('분류가 다르면', 30)); shot('40_assist'); tap('완료', True)

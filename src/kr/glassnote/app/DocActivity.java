@@ -59,6 +59,8 @@ public class DocActivity extends Activity {
     private Glasses.Shot shot;
     private PhotoWatch watch;
     private boolean fromGlasses;
+    /** 글자가 안 보여 저절로 돌려 본 횟수. 네 번이면 제자리다. */
+    private int turns;
 
     static Intent view(Context c, long id) {
         return new Intent(c, DocActivity.class).putExtra("id", id);
@@ -265,6 +267,7 @@ public class DocActivity extends Activity {
                 File from = source.get();
                 String name = Photos.keep(this, from);
                 if (!from.delete()) Log.w("GlassNote", "temp photo");
+                turns = 0;
                 handler.post(() -> readPhoto(name));
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w("GlassNote", "photo", e);
@@ -294,6 +297,11 @@ public class DocActivity extends Activity {
     private void finished(String name, String text, String problem) {
         if (isDestroyed()) return;
         boolean again = note != null;
+        if (problem == null && text.replaceAll("[^가-힣A-Za-z0-9]", "").length() < 8 && turns < 4) {
+            turns++;
+            turn(name);
+            return;
+        }
         if (problem != null || text.trim().isEmpty()) {
             String why = problem != null ? problem : "사진에서 글자를 찾지 못했습니다. 더 가까이, 밝은 곳에서 찍어 보세요.";
             Speaker.say(this, why);
@@ -332,18 +340,22 @@ public class DocActivity extends Activity {
         }
     }
 
-    private void turn() {
+    private void turn(String name) {
         Speaker.stop();
         step = WORKING;
         message = "사진을 돌리는 중";
         draw();
         new Thread(() -> {
             try {
-                Photos.turn(this, note.photo);
-                handler.post(() -> readPhoto(note.photo));
+                Photos.turn(this, name);
+                handler.post(() -> readPhoto(name));
             } catch (IOException | RuntimeException | OutOfMemoryError e) {
                 Log.w("GlassNote", "turn", e);
                 handler.post(() -> {
+                    if (note == null) {
+                        choose("사진을 돌리지 못했습니다. 다시 찍어 주세요.");
+                        return;
+                    }
                     step = SHOWN;
                     draw();
                     tell("사진을 돌리지 못했습니다.");
@@ -430,7 +442,10 @@ public class DocActivity extends Activity {
         });
         LinearLayout last = new LinearLayout(this);
         add(last, ui.button("고치기", 16, Ui.SOFT, Ui.INK, ui.dp(18), this::edit));
-        if (picture != null) add(last, ui.button("돌려서 읽기", 16, Ui.SOFT, Ui.INK, ui.dp(18), this::turn));
+        if (picture != null) add(last, ui.button("돌려서 읽기", 16, Ui.SOFT, Ui.INK, ui.dp(18), () -> {
+            turns = 0;
+            turn(note.photo);
+        }));
         add(last, ui.button("지우기", 16, Ui.SOFT, Ui.RED, ui.dp(18), this::askDelete));
         column.addView(last, Ui.size(Ui.MATCH, ui.dp(56), ui.dp(12)));
     }

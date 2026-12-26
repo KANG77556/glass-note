@@ -1,4 +1,4 @@
 versionCode=3
 versionName=0.3.0
 notes=문서 찍기: 글자를 뽑아 읽어주고 저장
-sha256=00f33ec98c2ffcca12538112ef535dcde7a45e04f1149ead93253b8d7f5936b6
+sha256=e946a0f5630a1915a5e4b7102286b50a979a6a6268348b4c4a4f97bd9443397a
