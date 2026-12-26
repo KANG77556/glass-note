@@ -251,8 +251,10 @@ final class Ear implements RecognitionListener {
             return;
         }
         boolean busy = error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT;
-        // 폰 안에 한국어가 없거나(12, 13) 준비되지 않았으면(10, 11, 14, 15) 기본 인식기로 한 번 더 듣는다.
-        if (inside && error >= 10) {
+        Log.i("GlassNote", "ear error " + error + (inside ? " inside" : ""));
+        // 앱의 마이크 권한은 이미 확인했으므로, 말을 못 들은 경우가 아니면 폰 안 인식기의 사정이다.
+        // (한국어 없음, 준비 안 됨, 인식기 자신의 권한 없음) 기본 인식기로 한 번 더 듣는다.
+        if (inside && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
             inside = false;
             again(100);
             return;
@@ -271,7 +273,7 @@ final class Ear implements RecognitionListener {
             case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "말이 들리지 않음";
             case SpeechRecognizer.ERROR_NETWORK:
             case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "인터넷 연결이 필요함";
-            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "마이크 권한이 필요함";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "폰의 음성 인식이 마이크를 쓰지 못함";
             case SpeechRecognizer.ERROR_AUDIO: return "마이크를 열지 못함";
             case 12:
             case 13: return "한국어 음성 인식을 내려받아야 함";

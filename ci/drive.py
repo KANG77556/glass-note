@@ -36,11 +36,12 @@ def wait(text, sec):
         time.sleep(.5)
     return False
 def speech(s): sh('settings', 'put', 'global', 'fake_speech', f"'{s}'")
-def app(): sh('am', 'start', '-W', '-n', PKG + '/.MainActivity'); time.sleep(2)
+def app(): sh('am', 'start', '-W', '-f', '0x14000000', '-n', PKG + '/.MainActivity'); time.sleep(2)
 def home(): sh('input', 'keyevent', '3'); time.sleep(1.5)
 def screen(w, h, d=420): sh('wm', 'size', f'{w}x{h}'); sh('wm', 'density', str(d)); time.sleep(3)
 def crashes(): return [l for l in adb('logcat', '-d', '-b', 'crash').split('\n') if PKG in l]
 def step(name, f):
+    sh('input', 'keyevent', '3'); app()
     try: f()
     except Exception: log('단계 오류', name, traceback.format_exc()[-500:])
 
@@ -96,4 +97,4 @@ def monkey():
     sh('monkey', '-p', PKG, '--pct-syskeys', '0', '-s', '7', '--throttle', '60', '1500', t=300); home()
 step('무작위', monkey)
 c = crashes(); check('치명적 오류 없음', not c, c[:6])
-open('out/crash.txt', 'w').write(adb('logcat', '-d', '-b', 'crash')); open('out/log.txt', 'w').write(adb('logcat', '-d', '-t', '3000', '-s', 'GlassNote', 'FAKE', 'AndroidRuntime'))
+open('out/crash.txt', 'w').write(adb('logcat', '-d', '-b', 'crash')); open('out/log.txt', 'w').write(adb('logcat', '-d', '-s', 'GlassNote', 'FAKE', 'AndroidRuntime'))
