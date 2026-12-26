@@ -1,6 +1,6 @@
 """가상 폰에서 앱을 실제로 눌러 보고 화면과 결과를 out/에 남긴다."""
 import os, re, subprocess, time, traceback
-ONLY = ['문서', '다른 방법']
+ONLY = []
 PKG = 'kr.glassnote.app'; NAME = re.search(r'versionName=(\S+)', open('release/latest.txt').read()).group(1)
 os.makedirs('out', exist_ok=True); report = []
 def adb(*a, t=90):
@@ -53,6 +53,7 @@ sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(20); home
 OLD = '0.2.0'; adb('install', '-r', f'release/glass-note-{OLD}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
 sh('pm', 'grant', 'ci.ears', 'android.permission.RECORD_AUDIO'); sh('settings', 'put', 'secure', 'voice_recognition_service', 'ci.ears/ci.Fake'); adb('logcat', '-b', 'all', '-c')
 
+if ONLY: adb('install', '-r', f'release/glass-note-{NAME}.apk', t=200)
 def upgrade():
     sh('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO'); app(); speech('메모 예전 기록'); tap('말하기', True); wait('분류가 다르면', 30); tap('완료', True); home()
     adb('install', '-r', f'release/glass-note-{NAME}.apk', t=200); v = sh('dumpsys', 'package', PKG); app(); check('덮어 설치해도 기록 유지', f'versionName={NAME}' in v and has('예전 기록'))
