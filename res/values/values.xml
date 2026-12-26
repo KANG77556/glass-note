@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">업무 노트</string>
+    <string name="speak">말해서 기록</string>
+    <string name="notes">기록</string>
+    <string name="settings">설정</string>
+    <color name="icon_bg">#0A5CFF</color>
+    <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0A5CFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+    <!-- 아래에서 올라오는 말하기 창 -->
+    <style name="Speak" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#0A5CFF</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+    </style>
+</resources>
