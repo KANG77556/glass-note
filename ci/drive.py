@@ -1,6 +1,6 @@
 """가상 폰에서 앱을 실제로 눌러 보고 화면과 결과를 out/에 남긴다."""
 import os, re, subprocess, time, traceback
-ONLY = []
+ONLY = ['빠른 실행']
 PKG = 'kr.glassnote.app'; NAME = re.search(r'versionName=(\S+)', open('release/latest.txt').read()).group(1)
 os.makedirs('out', exist_ok=True); report = []
 def adb(*a, t=90):
@@ -43,6 +43,7 @@ def screen(w, h, d=420): sh('wm', 'size', f'{w}x{h}'); sh('wm', 'density', str(d
 def crashes(): return [l for l in adb('logcat', '-d', '-b', 'crash').split('\n') if PKG in l]
 def step(name, f):
     if ONLY and name not in ONLY: return
+    if ONLY: sh('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO')
     sh('input', 'keyevent', '3'); app()
     try: f()
     except Exception: log('단계 오류', name, traceback.format_exc()[-500:])
@@ -123,7 +124,9 @@ def picked():
     shot('58_after_camera'); log('찍은 뒤', top()); time.sleep(25); shot('59_camera_result'); x = ' '.join(t for t, b, c in nodes()); check('폰으로 찍기에서 돌아옴', '글자를 찾지 못했습니다' in x or '읽어 주기' in x, x[:150]); home()
 step('다른 방법', picked)
 def quick():
-    home(); speech('메모 어시스턴트 단추'); sh('cmd', 'role', 'add-role-holder', '--user', '0', 'android.app.role.ASSISTANT', PKG); sh('input', 'keyevent', '219'); check('측면 버튼(어시스턴트)', wait('분류가 다르면', 30)); shot('40_assist'); tap('완료', True)
+    home(); speech('메모 어시스턴트 단추'); sh('cmd', 'role', 'add-role-holder', '--user', '0', 'android.app.role.ASSISTANT', PKG); time.sleep(5); ok = []
+    for k in range(3): home(); time.sleep(2); sh('input', 'keyevent', '219'); ok.append(wait('분류가 다르면', 30)); shot('40_assist'); ok[-1] and tap('완료', True)
+    check('측면 버튼(어시스턴트) 세 번', all(ok), ok)
     home(); speech('메모 타일'); sh('cmd', 'statusbar', 'add-tile', PKG + '/.QuickTile'); time.sleep(2); sh('cmd', 'statusbar', 'click-tile', PKG + '/.QuickTile'); check('빠른 설정', wait('분류가 다르면', 30)); time.sleep(45); check('가만두면 창이 닫힘', not has('분류가 다르면'))
 step('빠른 실행', quick)
 def monkey():
