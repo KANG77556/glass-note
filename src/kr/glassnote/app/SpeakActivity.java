@@ -314,7 +314,7 @@ public class SpeakActivity extends Activity implements Ear.Heard {
 
         sheet.addView(ui.text("분류가 다르면 눌러서 바꾸세요", 15, Ui.INK, true), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(20)));
         LinearLayout kinds = new LinearLayout(this);
-        for (int i = 0; i < Sorter.NAMES.length; i++) {
+        for (int i = 0; i < Sorter.SPOKEN; i++) {
             int k = i;
             boolean on = note.kind == k;
             Button b = ui.button(Sorter.NAMES[k], 16, on ? Ui.INK : Ui.SOFT, on ? Color.WHITE : Ui.INK, ui.dp(16), () -> {

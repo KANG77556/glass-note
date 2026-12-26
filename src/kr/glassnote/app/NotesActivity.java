@@ -61,6 +61,12 @@ public class NotesActivity extends Activity {
         DriveFile.sync(this);
     }
 
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        fill();
+    }
+
     private void draw() {
         LinearLayout column = ui.page("기록");
         EditText search = new EditText(this);
@@ -99,6 +105,8 @@ public class NotesActivity extends Activity {
                 kind = k;
                 draw();
             });
+            // 여섯 칸이 글자를 크게 쓰는 폰에서도 한 줄에 들어가게 한다.
+            b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15 * Math.min(1.1f, getResources().getConfiguration().fontScale));
             b.setSelected(on);
             b.setSingleLine(true);
             b.setPadding(0, 0, 0, 0);
@@ -138,7 +146,10 @@ public class NotesActivity extends Activity {
         row.setMinimumHeight(ui.dp(72));
         row.setPadding(0, ui.dp(10), 0, ui.dp(10));
         row.setBackground(ui.shape(Color.WHITE, ui.dp(12)));
-        row.setOnClickListener(v -> edit(n));
+        row.setOnClickListener(v -> {
+            if (n.kind == Sorter.DOC) startActivity(DocActivity.view(this, n.id));
+            else edit(n);
+        });
         if (n.kind == Sorter.TODO) {
             CheckBox done = new CheckBox(this);
             done.setChecked(n.done);
@@ -154,7 +165,7 @@ public class NotesActivity extends Activity {
         }
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
-        TextView t = ui.text(n.text, 17, n.done ? Ui.GRAY : Ui.INK, !n.done);
+        TextView t = ui.text(n.title(), 17, n.done ? Ui.GRAY : Ui.INK, !n.done);
         if (n.done) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         words.addView(t);
         boolean late = n.kind == Sorter.TODO && !n.done && n.due != 0 && (n.timed ? n.due : n.due + 86_400_000L) < now;
@@ -214,7 +225,7 @@ public class NotesActivity extends Activity {
 
     private void choices(LinearLayout row, int[] chosen) {
         row.removeAllViews();
-        for (int i = 0; i < Sorter.NAMES.length; i++) {
+        for (int i = 0; i < Sorter.SPOKEN; i++) {
             int k = i;
             boolean on = chosen[0] == k;
             Button b = ui.button(Sorter.NAMES[k], 15, on ? Ui.INK : Ui.SOFT, on ? Color.WHITE : Ui.INK, ui.dp(14), () -> {

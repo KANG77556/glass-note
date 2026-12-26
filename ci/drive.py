@@ -48,12 +48,17 @@ def step(name, f):
 FOLDED, OPEN = (1248, 1972), (2448, 1848)
 sh('settings', 'put', 'system', 'screen_off_timeout', '1800000'); sh('input', 'keyevent', '82')
 sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(20); home()
-adb('install', '-r', f'release/glass-note-{NAME}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
+OLD = '0.2.0'; adb('install', '-r', f'release/glass-note-{OLD}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
 sh('pm', 'grant', 'ci.ears', 'android.permission.RECORD_AUDIO'); sh('settings', 'put', 'secure', 'voice_recognition_service', 'ci.ears/ci.Fake'); adb('logcat', '-b', 'all', '-c')
 
+def upgrade():
+    sh('pm', 'grant', PKG, 'android.permission.RECORD_AUDIO'); app(); speech('메모 예전 기록'); tap('말하기', True); wait('분류가 다르면', 30); tap('완료', True); home()
+    adb('install', '-r', f'release/glass-note-{NAME}.apk', t=200); v = sh('dumpsys', 'package', PKG); app(); check('덮어 설치해도 기록 유지', f'versionName={NAME}' in v and has('예전 기록'))
+    sh('pm', 'clear', PKG); sh('pm', 'revoke', PKG, 'android.permission.RECORD_AUDIO')
+step('덮어 설치', upgrade)
 def looks():
     screen(*FOLDED); app(); shot('01_main'); check('첫 화면', has('말하기') and has('문서 찍기') and has('최근 기록'))
-    tap('문서 찍기'); check('문서 찍기 안내', has('다음 버전')); tap('알겠어요')
+    tap('문서 찍기'); shot('02_doc'); check('문서 찍기 화면', has('글라스로 찍기') and has('폰으로 찍기')); tap('닫기', True)
 step('화면', looks)
 def say(text, expect, sec=30):
     speech(text); tap('말하기', True); return wait(expect, sec)
@@ -89,6 +94,23 @@ def drive():
     check('고른 파일에 저장', '공문 회신하기' in s and '84쪽' in s, f); check('파일에 상담 없음', bool(s) and '비밀' not in s); check('설정 켜짐', has('마지막 저장'))
     sh('am', 'force-stop', PKG); app(); say('메모 앱을 껐다 켠 뒤', '분류가 다르면'); tap('완료', True); home(); time.sleep(4); check('앱을 껐다 켜도 이어서 저장', '껐다 켠 뒤' in sh('cat', f"'{f}'"))
 step('파일 저장', drive)
+def doc():
+    app(); tap('문서 찍기'); tap('글라스로 찍기')
+    for k in range(4):
+        x = nodes(); t = next((t for t, b, c in x if t in ('Allow all', '모두 허용', 'While using the app', '앱 사용 중에만 허용')), None)
+        if not t: break
+        tap(t, True)
+    check('글라스 사진 기다림', has('글라스 버튼으로 문서를 찍어')); shot('50_wait')
+    sh('mkdir', '-p', '/sdcard/DCIM/Glasses'); adb('push', 'ci/doc.jpg', '/sdcard/DCIM/Glasses/doc.jpg'); sh('content', 'call', '--uri', 'content://media/', '--method', 'scan_volume', '--arg', 'external_primary')
+    t0 = time.time(); time.sleep(3); shot('51_reading'); ok = wait('읽어 주기', 170); log('읽는 데 걸린 시간', round(time.time() - t0), '초'); shot('52_doc'); x = ' '.join(t for t, b, c in nodes()); open('out/doc.txt', 'w').write(x)
+    check('글자 읽기', ok and '겨울방학 일정' in x and '교무기획부' in x and '학생과 학부모에게' in x); check('기한 찾기', '할 일에 넣기' in x and '오후 4시까지' in x, x[:120])
+    tap('할 일에 넣기'); check('할 일에 넣음', has('할 일에 넣었습니다')); tap('알겠어요'); tap('돌려서 읽기', scroll=4); check('돌려서 다시 읽기', wait('읽어 주기', 170)); shot('53_turned')
+    tap('닫기', True) if has('닫기') else None; app(); shot('54_main'); check('첫 화면에 문서', has('(제출)')); tap('전체 보기'); shot('55_list'); tap('문서', True); check('문서만 거르기', not has('(제출)')); home()
+step('문서', doc)
+def picked():
+    app(); tap('문서 찍기'); tap('사진 고르기'); time.sleep(3); shot('56_pick'); home()
+    app(); tap('문서 찍기'); tap('폰으로 찍기'); time.sleep(4); shot('57_camera'); home(); sh('am', 'force-stop', 'com.android.camera2')
+step('다른 방법', picked)
 def quick():
     home(); speech('메모 어시스턴트 단추'); sh('cmd', 'role', 'add-role-holder', '--user', '0', 'android.app.role.ASSISTANT', PKG); sh('input', 'keyevent', '219'); check('측면 버튼(어시스턴트)', wait('분류가 다르면', 30)); shot('40_assist'); tap('완료', True)
     home(); speech('메모 타일'); sh('cmd', 'statusbar', 'add-tile', PKG + '/.QuickTile'); time.sleep(2); sh('cmd', 'statusbar', 'click-tile', PKG + '/.QuickTile'); check('빠른 설정', wait('분류가 다르면', 30)); time.sleep(45); check('가만두면 창이 닫힘', not has('분류가 다르면'))
@@ -96,5 +118,18 @@ step('빠른 실행', quick)
 def monkey():
     sh('monkey', '-p', PKG, '--pct-syskeys', '0', '-s', '7', '--throttle', '60', '1500', t=300); home()
 step('무작위', monkey)
+def update():
+    import urllib.request
+    try: live = re.search(r'versionName=(\S+)', urllib.request.urlopen('https://raw.githubusercontent.com/KANG77556/glass-note/main/release/latest.txt', timeout=30).read().decode()).group(1)
+    except Exception: live = OLD
+    if live == OLD: log('건너뜀: 새 버전이 아직 배포되지 않음'); return
+    ver = lambda: (re.findall(r'versionName=(\S+)', sh('dumpsys', 'package', PKG)) or ['없음'])[0]
+    adb('uninstall', PKG); adb('install', f'release/glass-note-{OLD}.apk'); sh('appops', 'set', PKG, 'REQUEST_INSTALL_PACKAGES', 'allow'); app(); time.sleep(8); shot('70_update'); check('새 버전 버튼', has(f'새 버전 {live} 설치')); home(); time.sleep(3)
+    sh('cmd', 'jobscheduler', 'run', '-f', PKG, '1')
+    for _ in range(60):
+        if ver() == live: break
+        time.sleep(1)
+    check('뒤에서 자동 업데이트', ver() == live, ver())
+step('업데이트', update)
 c = crashes(); check('치명적 오류 없음', not c, c[:6])
 open('out/crash.txt', 'w').write(adb('logcat', '-d', '-b', 'crash')); open('out/log.txt', 'w').write(adb('logcat', '-d', '-s', 'GlassNote', 'FAKE', 'AndroidRuntime'))

@@ -96,8 +96,17 @@ final class Speaker {
                 .setUsage(call ? AudioAttributes.USAGE_VOICE_COMMUNICATION : AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         int max = TextToSpeech.getMaxSpeechInputLength() - 1;
-        tts.speak(text.length() > max ? text.substring(0, max) : text, TextToSpeech.QUEUE_FLUSH, null,
-                String.valueOf(++number));
+        int how = TextToSpeech.QUEUE_FLUSH;
+        // 긴 문서는 줄이 바뀌는 곳에서 나눠 차례로 읽는다. 마지막 조각이 끝나야 다 읽은 것이다.
+        for (String rest = text; !rest.isEmpty(); how = TextToSpeech.QUEUE_ADD) {
+            int cut = rest.length();
+            if (cut > max) {
+                cut = rest.lastIndexOf('\n', max);
+                if (cut <= 0) cut = max;
+            }
+            tts.speak(rest.substring(0, cut), how, null, String.valueOf(++number));
+            rest = rest.substring(cut);
+        }
     }
 
     /** 마지막에 읽기 시작한 말이 끝났을 때만 다음 일을 한다. */

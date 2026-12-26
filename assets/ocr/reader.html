@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><script src="ort.wasm.min.js"></script><script src="ocr.js"></script>
+<script>
+let ready;
+async function load() {
+  ort.env.wasm.numThreads = 1; ort.env.wasm.wasmPaths = location.origin + '/';
+  const get = async f => { const r = await fetch(f); if (!r.ok) throw new Error(f); return r; };
+  const make = async f => ort.InferenceSession.create(new Uint8Array(await (await get(f)).arrayBuffer()), { executionProviders: ['wasm'] });
+  return [await make('det.onnx'), await make('rec.onnx'), Ocr.dict(await (await get('dict.txt')).text())];
+}
+async function go(id) {
+  try {
+    const [det, rec, dict] = await (ready = ready || load());
+    const pic = await createImageBitmap(await (await fetch('photo?' + id)).blob());
+    const c = document.createElement('canvas'); c.width = pic.width; c.height = pic.height;
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(pic, 0, 0);
+    const text = await Ocr.read(ort, det, rec, dict, x.getImageData(0, 0, c.width, c.height), (n, all) => Phone.progress(id, n, all));
+    Phone.done(id, text);
+  } catch (e) { ready = null; Phone.failed(id, String(e && e.message || e)); }
+}
+</script>

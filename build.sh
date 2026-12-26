@@ -10,7 +10,7 @@ export KEYSTORE_PASS
 V=$(grep -oP 'versionName="\K[^"]+' AndroidManifest.xml)
 rm -rf build && mkdir -p build/{gen,stubs,classes,dex}
 tools/aapt2 compile --dir res -o build/res.zip
-tools/aapt2 link -I tools/android-framework.jar --manifest AndroidManifest.xml --java build/gen -o build/raw.apk build/res.zip
+tools/aapt2 link -A assets -I tools/android-framework.jar --manifest AndroidManifest.xml --java build/gen -o build/raw.apk build/res.zip
 javac -encoding UTF-8 --release 8 -Xlint:-options -cp "$JAR" -d build/stubs $(find stubs -name '*.java')
 javac -encoding UTF-8 --release 8 -Xlint:-options -cp "$JAR:build/stubs" -d build/classes $(find src build/gen -name '*.java')
 java -cp tools/d8.jar com.android.tools.r8.D8 --release --min-api 31 --lib "$JAR" --classpath build/stubs \

@@ -1,0 +1,5 @@
+PP-OCRv5 mobile detection, Korean PP-OCRv5 mobile recognition: Copyright PaddlePaddle Authors, Apache License 2.0
+  https://github.com/PaddlePaddle/PaddleOCR (ONNX 변환본: https://github.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models, 가중치를 반정밀도로 줄임)
+ONNX Runtime Web 1.31.1: Copyright Microsoft Corporation, MIT License
+  https://github.com/microsoft/onnxruntime
+라이선스 전문: https://www.apache.org/licenses/LICENSE-2.0 , https://opensource.org/license/mit

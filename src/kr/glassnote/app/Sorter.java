@@ -10,7 +10,10 @@ final class Sorter {
     static final int TALK = 1;
     static final int CLASS = 2;
     static final int MEMO = 3;
-    static final String[] NAMES = {"할 일", "상담", "수업", "메모"};
+    static final int DOC = 4;
+    static final String[] NAMES = {"할 일", "상담", "수업", "메모", "문서"};
+    /** 말해서 저장할 때 고를 수 있는 분류 수. 문서는 찍어서만 만든다. */
+    static final int SPOKEN = 4;
 
     int kind;
     String text;
@@ -71,6 +74,67 @@ final class Sorter {
         if (LESSON.matcher(t).find()) return CLASS;
         if (!past && (DUTY.matcher(t).find() || t.contains("까지"))) return TODO;
         return MEMO;
+    }
+
+    // ---------- 문서 ----------
+
+    private static final Pattern PRIVATE = Pattern.compile(
+            "상담\\s?(일지|기록|내용|카드)|생활\\s?기록부|주민등록\\s?번호|명렬표|명단|성적\\s?(표|일람)|진단서");
+
+    /** 학생이나 개인 정보가 들어 있어 보이는 문서. */
+    static boolean personal(String doc) {
+        return PRIVATE.matcher(doc).find();
+    }
+
+    /** 공문이면 '제목' 줄을, 아니면 처음 나오는 제대로 된 줄을 제목으로 쓴다. */
+    static String title(String doc) {
+        String first = null;
+        for (String line : doc.split("\n")) {
+            String t = line.trim();
+            Matcher m = Pattern.compile("^제\\s?목\\s*[:：]?\\s*(.{2,})$").matcher(t);
+            if (m.matches()) return m.group(1).trim();
+            if (first == null && t.replaceAll("[^가-힣A-Za-z]", "").length() >= 2) first = t;
+        }
+        return first == null ? "글자 없는 문서" : first;
+    }
+
+    private static final Pattern FULL = Pattern.compile(
+            "(20\\d\\d)\\s?[.년/-]\\s?(\\d{1,2})\\s?[.월/-]\\s?(\\d{1,2})|(\\d{1,2})\\s?월\\s?(\\d{1,2})\\s?일");
+
+    /** 문서에서 제출 기한을 찾아 할 일로 만든다. 없거나 이미 지났으면 null. */
+    static Sorter deadline(String doc, long now) {
+        String[] lines = doc.split("\n");
+        for (int pass = 0; pass < 2; pass++) {
+            for (String line : lines) {
+                boolean strong = Pattern.compile("기한|마감|제출일").matcher(line).find();
+                boolean weak = line.contains("까지") && !line.contains("부터") && !line.contains("~");
+                if (pass == 0 ? !strong : !weak) continue;
+                Matcher m = FULL.matcher(line);
+                // '1. 4. ~ 1. 8.'처럼 기간이면 마지막 날이 기한이다.
+                String[] found = null;
+                int end = 0;
+                while (m.find()) {
+                    found = new String[]{m.group(1), m.group(2) == null ? m.group(4) : m.group(2), m.group(3) == null ? m.group(5) : m.group(3)};
+                    end = m.end();
+                }
+                if (found == null || !valid(found[1], 12) || !valid(found[2], 31)) continue;
+                Sorter s = new Sorter();
+                s.kind = TODO;
+                // 날짜 뒤에 적힌 시각만 본다.
+                s.text = found[1] + "월 " + found[2] + "일 " + line.substring(end).replaceAll("^[.\\s]*(\\([^)]*\\))?", "");
+                s.findDue(now);
+                if (found[0] != null) {
+                    Calendar c = Calendar.getInstance();
+                    c.setTimeInMillis(s.due);
+                    c.set(Calendar.YEAR, Integer.parseInt(found[0]));
+                    s.due = c.getTimeInMillis();
+                }
+                if ((s.timed ? s.due : s.due + 86_400_000L) <= now) continue;
+                s.text = title(doc) + " (제출)";
+                return s;
+            }
+        }
+        return null;
     }
 
     // ---------- 기한 ----------

@@ -103,10 +103,15 @@ final class DriveFile {
                 .append(" 저장. 상담 기록은 폰에만 있습니다.\r\n앱이 이 파일을 다시 쓰므로 여기서 고친 내용은 남지 않습니다.\r\n");
         int kind = -1;
         for (Notes.Note n : notes) {
-            if (n.kind == Sorter.TALK) continue;
+            if (n.kind == Sorter.TALK || n.phoneOnly) continue;
             if (n.kind != kind) {
                 kind = n.kind;
                 s.append("\r\n[").append(Sorter.NAMES[kind]).append("]\r\n");
+            }
+            if (kind == Sorter.DOC) {
+                s.append("■ ").append(n.title()).append("  - ").append(day.format(new Date(n.made))).append("\r\n")
+                        .append(n.text.replace("\n", "\r\n")).append("\r\n\r\n");
+                continue;
             }
             if (kind == Sorter.TODO) s.append(n.done ? "[완료] " : "[ ] ");
             s.append(n.text.replace("\n", " "));

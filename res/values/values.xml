@@ -3,6 +3,7 @@
     <string name="app_name">업무 노트</string>
     <string name="speak">말해서 기록</string>
     <string name="notes">기록</string>
+    <string name="doc">문서 찍기</string>
     <string name="settings">설정</string>
     <color name="icon_bg">#0A5CFF</color>
     <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">

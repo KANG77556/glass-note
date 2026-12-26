@@ -1,7 +1,6 @@
 package kr.glassnote.app;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -121,7 +120,8 @@ public class MainActivity extends Activity {
 
         column.addView(big(R.drawable.mic, "말하기", "할 일, 상담, 수업으로 알아서 나눠요", Ui.BLUE, Color.WHITE,
                 () -> startActivity(SpeakActivity.intent(this))), tall(ui.dp(16)));
-        column.addView(big(R.drawable.camera, "문서 찍기", "다음 버전에 열려요", Ui.YELLOW, Ui.INK, this::later), tall(ui.dp(14)));
+        column.addView(big(R.drawable.camera, "문서 찍기", "글자를 뽑아 읽어주고 저장해요", Ui.YELLOW, Ui.INK,
+                () -> startActivity(new Intent(this, DocActivity.class))), tall(ui.dp(14)));
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
@@ -144,9 +144,12 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(ui.dp(52));
             row.setBackground(ui.shape(Color.WHITE, 0));
-            row.setOnClickListener(v -> open());
+            row.setOnClickListener(v -> {
+                if (n.kind == Sorter.DOC) startActivity(DocActivity.view(this, n.id));
+                else open();
+            });
             // 상담 내용은 첫 화면에 드러내지 않는다.
-            TextView words = ui.text(n.kind == Sorter.TALK ? "상담 기록" : n.text, 17, Ui.INK, false);
+            TextView words = ui.text(n.kind == Sorter.TALK ? "상담 기록" : n.title(), 17, Ui.INK, false);
             words.setSingleLine(true);
             words.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(words, new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
@@ -161,13 +164,6 @@ public class MainActivity extends Activity {
 
     private void open() {
         startActivity(new Intent(this, NotesActivity.class));
-    }
-
-    private void later() {
-        new AlertDialog.Builder(this)
-                .setTitle("문서 찍기")
-                .setMessage("글자를 뽑아 읽어 주고 저장하는 기능은 다음 버전에 들어갑니다.")
-                .setPositiveButton("알겠어요", null).show();
     }
 
     private static LinearLayout.LayoutParams tall(int top) {

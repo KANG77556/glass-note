@@ -25,6 +25,12 @@ public final class SorterTest {
         same(said, s.due == 0 ? "" : String.format("%1$tm-%1$td %1$tH:%1$tM", s.due) + (s.timed ? "" : " 종일"), want);
     }
 
+    private static void docDue(String doc, String want) {
+        Sorter s = Sorter.deadline(doc, now);
+        same("문서 기한 " + doc.substring(doc.lastIndexOf('\n') + 1), s == null ? ""
+                : String.format("%1$ty-%1$tm-%1$td %1$tH:%1$tM", s.due) + (s.timed ? "" : " 종일"), want);
+    }
+
     public static void main(String[] a) {
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Asia/Seoul"));
         Calendar c = Calendar.getInstance();
@@ -84,6 +90,18 @@ public final class SorterTest {
         same("때", Sorter.when(now, true, now), "오늘 오전 9시 30분");
         same("때", Sorter.when(now + 4 * 86_400_000L, false, now), "1월 1일 금요일");
 
+        String doc = "밀성제일고등학교\n수신 각 부서\n제목 겨울방학 일정 안내\n가.방학 기간:2026.12.31.(목)~2027.2.1.(월)\n나.오전9시부터 12시30분까지\n";
+        same("문서 제목", Sorter.title(doc), "겨울방학 일정 안내");
+        same("제목 줄 없음", Sorter.title("- 1 -\n가정통신문\n내용"), "가정통신문");
+        same("기한 없음", Sorter.deadline(doc, now) == null, true);
+        docDue(doc + "라.제출 기한:2026년 12월 30일(수)오후 4시까지", "26-12-30 16:00");
+        docDue(doc + "제출기한: 2027. 1. 5.(화) 17:00", "27-01-05 17:00");
+        docDue(doc + "신청 마감 2027.1.8.", "27-01-08 00:00 종일");
+        docDue(doc + "접수 기한: 2027. 1. 4.(월) ~ 2027. 1. 8.(금)", "27-01-08 00:00 종일");
+        docDue(doc + "1월 6일까지 회신 바랍니다", "27-01-06 00:00 종일");
+        docDue(doc + "제출 기한: 2026. 12. 1.까지", "");
+        same("개인 정보 문서", Sorter.personal("2학년 3반 명렬표"), true);
+        same("일반 문서", Sorter.personal(doc), false);
         List<Notes.Note> list = new ArrayList<>();
         for (String t : new String[]{"내일 공문 보내기", "진로 상담 비밀 내용", "2학년 3반 진도 84쪽"}) {
             Sorter s = Sorter.sort(t, now);
@@ -94,10 +112,21 @@ public final class SorterTest {
             n.made = now;
             list.add(n);
         }
+        Notes.Note d = new Notes.Note();
+        d.kind = Sorter.DOC;
+        d.text = doc;
+        d.made = now;
+        list.add(d);
+        Notes.Note hidden = new Notes.Note();
+        hidden.kind = Sorter.DOC;
+        hidden.text = "학생 명단 비밀";
+        hidden.phoneOnly = true;
+        list.add(hidden);
         String page = DriveFile.page(list, now);
         same("드라이브에 상담 없음", page.contains("비밀"), false);
         same("드라이브에 할 일", page.contains("[ ] 내일 공문 보내기  (기한 2026-12-29)"), true);
         same("드라이브에 수업", page.contains("[수업]\r\n2학년 3반 진도 84쪽"), true);
+        same("드라이브에 문서", page.contains("[문서]\r\n■ 겨울방학 일정 안내"), true);
         System.out.println(bad == 0 ? "분류와 저장 시험 " + all + "개 통과" : bad + "개 실패 / " + all);
         if (bad > 0) System.exit(1);
     }
