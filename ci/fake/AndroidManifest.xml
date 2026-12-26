@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 가상 폰 점검 전용. 적어 둔 글자를 말한 셈 치고 돌려주는 음성 인식이며 배포하지 않는다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ci.ears">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <application android:label="점검용 음성 인식">
+        <service android:name="ci.Fake" android:exported="true">
+            <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
+        </service>
+    </application>
+</manifest>

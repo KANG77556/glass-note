@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
 import android.widget.LinearLayout;
@@ -28,6 +27,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Updater.refresh = this::draw;
         draw();
     }
 
@@ -68,13 +68,22 @@ public class SettingsActivity extends Activity {
         ui.row(column, "음성 인식", "내 말이 어디에서 글자로 바뀌는지", "", Ui.BLUE, () -> tell("음성 인식",
                 "먼저 폰 안에서만 알아듣는 방식을 씁니다. 폰에 한국어가 준비되어 있지 않으면 폰의 기본 음성 인식을 쓰는데, 이때는 말한 소리가 그 회사 서버로 갈 수 있습니다.\n\n어느 쪽을 썼는지는 저장할 때마다 화면에 나옵니다. 상담을 말하기 전에 확인하세요."));
 
-        String version = "";
-        try {
-            version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException ignored) {
-            // 자기 자신이라 일어나지 않는다.
-        }
-        column.addView(ui.text("업무 노트 " + version, 14, Ui.GRAY, false), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(28)));
+        ui.head(column, "업데이트");
+        boolean auto = Updater.enabled(this);
+        boolean may = Updater.allowed(this);
+        ui.row(column, "자동 업데이트", "앱을 쓰지 않을 때 새 버전을 설치합니다", !auto ? "꺼짐" : may ? "켜짐" : "허용 필요",
+                !auto ? Ui.GRAY : may ? Ui.BLUE : Ui.RED, () -> {
+            if (auto && !may) {
+                startActivity(Updater.allowScreen(this));
+                return;
+            }
+            Updater.enable(this, !auto);
+            draw();
+        });
+        ui.row(column, "지금 확인", Updater.message.isEmpty() ? "지금 버전 " + Updater.self(this).versionName : Updater.message, "", Ui.BLUE, () -> {
+            if (Updater.ready(this) != null && !Updater.allowed(this)) startActivity(Updater.allowScreen(this));
+            else Updater.now(this);
+        });
         ui.show(column);
     }
 

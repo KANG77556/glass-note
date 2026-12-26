@@ -1,0 +1,4 @@
+versionCode=2
+versionName=0.2.0
+notes=자동 업데이트
+sha256=069d70658a2b44839fc49ce18a02c636c0f44f0d5168469a2c8143e7a15aa43d

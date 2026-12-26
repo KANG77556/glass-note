@@ -23,4 +23,9 @@ apksigner verify --min-sdk-version 31 "build/glass-note-$V.apk"
 javac -encoding UTF-8 -cp "build/classes:$JAR" -d build/test test/SorterTest.java
 java -Dstdout.encoding=UTF-8 -cp "build/classes:build/test:$JAR" kr.glassnote.app.SorterTest
 mkdir -p release && cp "build/glass-note-$V.apk" release/
+CODE=$(grep -oP 'versionCode="\K[^"]+' AndroidManifest.xml)
+printf 'versionCode=%s\nversionName=%s\nnotes=%s\nsha256=%s\n' "$CODE" "$V" "${NOTES:-}" \
+  "$(sha256sum "release/glass-note-$V.apk" | cut -d' ' -f1)" > release/latest.txt
+javac -encoding UTF-8 -cp build/classes -d build/test test/FeedTest.java
+java -Dstdout.encoding=UTF-8 -cp build/classes:build/test kr.glassnote.app.FeedTest release
 echo "완료: release/glass-note-$V.apk"

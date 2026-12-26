@@ -66,6 +66,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Updater.refresh = this::draw;
+        Updater.onOpen(this);
         draw();
     }
 
@@ -98,6 +100,15 @@ public class MainActivity extends Activity {
         top.addView(ui.button("설정", 15, Ui.SOFT, Ui.INK, ui.dp(24),
                 () -> startActivity(new Intent(this, SettingsActivity.class))), new LinearLayout.LayoutParams(ui.dp(68), ui.dp(48)));
         column.addView(top, Ui.size(Ui.MATCH, Ui.WRAP, 0));
+
+        String update = Updater.ready(this);
+        if (update != null) {
+            column.addView(ui.button(Updater.message.isEmpty() ? "새 버전 " + update + " 설치" : Updater.message, 15, Ui.SOFT, Ui.BLUE,
+                    ui.dp(16), () -> {
+                if (Updater.allowed(this)) Updater.now(this);
+                else startActivity(Updater.allowScreen(this));
+            }), Ui.size(Ui.MATCH, ui.dp(52), ui.dp(12)));
+        }
 
         String problem = new Store(this).note("driveProblem");
         if (!problem.isEmpty()) {
