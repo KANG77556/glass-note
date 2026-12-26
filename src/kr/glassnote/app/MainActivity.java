@@ -126,8 +126,9 @@ public class MainActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(ui.text("최근 기록", 18, Ui.INK, true), new LinearLayout.LayoutParams(0, Ui.WRAP, 1));
-        head.addView(ui.button("전체 보기", 15, Color.WHITE, Ui.BLUE, ui.dp(16), () -> open()),
-                new LinearLayout.LayoutParams(ui.dp(92), ui.dp(48)));
+        android.widget.Button all = ui.button("전체 보기", 15, Color.WHITE, Ui.BLUE, ui.dp(16), this::open);
+        all.setSingleLine(true); // 글자를 크게 쓰는 폰에서도 잘리지 않게 한다.
+        head.addView(all, new LinearLayout.LayoutParams(Ui.WRAP, ui.dp(48)));
         column.addView(head, Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(12)));
 
         List<Notes.Note> recent = Notes.of(this).recent(3);
