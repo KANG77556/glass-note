@@ -23,7 +23,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: python3 ci/drive.py
+          script: python3 ci/probe.py
       - name: 결과를 별도 브랜치에 저장
         if: always()
         run: |

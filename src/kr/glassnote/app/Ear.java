@@ -39,7 +39,7 @@ final class Ear implements RecognitionListener {
     private boolean over;
     private boolean retried;
     /** 폰 안에서만 알아듣는 방식을 쓰는 중인지. 안 되면 인터넷 방식으로 바꾼다. */
-    private boolean inside = true;
+    private boolean inside;
     private String text = "";
     /** 어느 마이크로 들었는지. 점검 결과에 남긴다. */
     String mic = "폰 마이크";
@@ -48,6 +48,7 @@ final class Ear implements RecognitionListener {
         this.c = c;
         this.heard = heard;
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        inside = System.currentTimeMillis() > new Store(c).number("noInsideUntil", 0);
     }
 
     /** prompt가 있으면 먼저 소리로 묻고 나서 듣는다. */
@@ -255,8 +256,12 @@ final class Ear implements RecognitionListener {
         // 앱의 마이크 권한은 이미 확인했으므로, 말을 못 들은 경우가 아니면 폰 안 인식기의 사정이다.
         // (한국어 없음, 준비 안 됨, 인식기 자신의 권한 없음) 기본 인식기로 한 번 더 듣는다.
         if (inside && error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+            // 한국어가 없으면 일주일 동안은 바로 기본 인식기로 들어 첫마디를 놓치지 않는다.
+            if (error == 12 || error == 13) {
+                new Store(c).saveNumber("noInsideUntil", System.currentTimeMillis() + 7 * 86_400_000L);
+            }
             inside = false;
-            again(100);
+            again(300);
             return;
         }
         if (busy && !retried) {

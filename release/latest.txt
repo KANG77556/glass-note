@@ -1,4 +1,4 @@
 versionCode=2
 versionName=0.2.0
 notes=자동 업데이트
-sha256=aad8d3c60cee9ffc35a20d31bb6ccd7838d66501a336131dee2d8eb9927cd1c6
+sha256=c2d0099691b8ac20228f32f87101af831fe7a816e4dac62313b0c463d5f5facf
