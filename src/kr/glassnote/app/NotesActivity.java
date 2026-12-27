@@ -35,6 +35,7 @@ public class NotesActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         ui = new Ui(this);
+        kind = getIntent().getIntExtra("kind", Notes.ALL);
         if (saved != null) {
             kind = saved.getInt("kind", Notes.ALL);
             find = saved.getString("find", "");

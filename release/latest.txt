@@ -1,4 +1,4 @@
-versionCode=3
-versionName=0.3.0
-notes=문서 찍기: 글자를 뽑아 읽어주고 저장
-sha256=e946a0f5630a1915a5e4b7102286b50a979a6a6268348b4c4a4f97bd9443397a
+versionCode=4
+versionName=0.4.0
+notes=기한이 다가온 할 일을 알림과 글라스로 알려 줌
+sha256=aa69eb0869775e5750e0b1c7571f5536311223e071b8a54c10e25eaf681f1408

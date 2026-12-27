@@ -51,7 +51,7 @@ def step(name, f):
 FOLDED, OPEN = (1248, 1972), (2448, 1848)
 sh('settings', 'put', 'system', 'screen_off_timeout', '1800000'); sh('input', 'keyevent', '82')
 sh('settings', 'put', 'global', 'hide_error_dialogs', '1'); time.sleep(20); home()
-OLD = '0.2.0'; adb('install', '-r', f'release/glass-note-{OLD}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
+OLD = '0.3.0'; adb('install', '-r', f'release/glass-note-{OLD}.apk'); adb('install', '-r', 'ci/fake/out/fake.apk')
 sh('pm', 'grant', 'ci.ears', 'android.permission.RECORD_AUDIO'); sh('settings', 'put', 'secure', 'voice_recognition_service', 'ci.ears/ci.Fake'); adb('logcat', '-b', 'all', '-c')
 
 if ONLY: adb('install', '-r', f'release/glass-note-{NAME}.apk', t=200)
@@ -123,6 +123,21 @@ def picked():
         tap(t, True); time.sleep(3)
     shot('58_after_camera'); log('찍은 뒤', top()); time.sleep(25); shot('59_camera_result'); x = ' '.join(t for t, b, c in nodes()); check('폰으로 찍기에서 돌아옴', '글자를 찾지 못했습니다' in x or '읽어 주기' in x, x[:150]); home()
 step('다른 방법', picked)
+def remind():
+    app(); tap('설정', True); tap('기한 알림', scroll=3); tap('기한 알림'); check('10분 전으로 바꾸기', has('10분 전')); tap('소리로 알려 주기'); shot('60_settings'); app()
+    import datetime
+    t = datetime.datetime.strptime(sh('date', '+%Y-%m-%d_%H:%M').strip(), '%Y-%m-%d_%H:%M') + datetime.timedelta(minutes=13)
+    speech(f"{t.month}월 {t.day}일 {'오전' if t.hour < 12 else '오후'} {t.hour % 12 or 12}시 {t.minute}분까지 보고서 내기"); tap('말하기', True); check('알릴 시각 보여 줌', wait('알려 드립니다', 30)); shot('61_saved'); tap('완료', True)
+    if tap('할 일 알림을 받으려면'): shot('62_ask'); tap('Allow', True) if has('Allow') else tap('허용', True)
+    al = sh('dumpsys', 'alarm'); check('정확한 알람 예약', PKG + '.REMIND' in al)
+    home(); sh('am', 'kill', PKG); sh('input', 'keyevent', '223'); end = time.time() + 330; got = False
+    while time.time() < end and not got: time.sleep(5); got = '보고서 내기' in sh('dumpsys', 'notification', '--noredact')
+    check('앱이 꺼져 있어도 제때 알림', got); time.sleep(20); lg = adb('logcat', '-d', '-s', 'GlassNote'); check('소리로 알림', 'reminder spoken' in lg)
+    sh('input', 'keyevent', '224'); sh('wm', 'dismiss-keyguard'); time.sleep(2); sh('cmd', 'statusbar', 'expand-notifications'); time.sleep(3); shot('63_notification')
+    if not has('완료'): b = next((b for t, b, c in nodes() if '보고서 내기' in t), None); b and sh('input', 'swipe', str((b[0]+b[2])//2), str(b[1]), str((b[0]+b[2])//2), str(b[1] + 500), '300'); time.sleep(1)
+    tap('완료', True); sh('cmd', 'statusbar', 'collapse'); time.sleep(1); app(); check('알림에서 완료 처리', not has('보고서 내기')); shot('64_main')
+    check('한 번만 알림', '보고서 내기' not in sh('dumpsys', 'notification', '--noredact').split('Archive')[0].split('mArchive')[0])
+step('알림', remind)
 def quick():
     home(); speech('메모 어시스턴트 단추'); sh('cmd', 'role', 'add-role-holder', '--user', '0', 'android.app.role.ASSISTANT', PKG); time.sleep(5); ok = []
     for k in range(3): home(); time.sleep(2); sh('input', 'keyevent', '219'); ok.append(wait('분류가 다르면', 30)); shot('40_assist'); ok[-1] and tap('완료', True)

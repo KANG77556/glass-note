@@ -25,6 +25,8 @@ final class Notes extends SQLiteOpenHelper {
         String photo = "";
         /** 드라이브에 넣지 않는다. */
         boolean phoneOnly;
+        /** 기한을 이미 알렸다. */
+        boolean told;
 
         /** 목록에 보일 한 줄. */
         String title() {
@@ -42,7 +44,7 @@ final class Notes extends SQLiteOpenHelper {
     private final Context c;
 
     private Notes(Context c) {
-        super(c, "notes.db", null, 2);
+        super(c, "notes.db", null, 3);
         this.c = c;
     }
 
@@ -55,7 +57,8 @@ final class Notes extends SQLiteOpenHelper {
     public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE note (id INTEGER PRIMARY KEY AUTOINCREMENT, kind INTEGER NOT NULL, text TEXT NOT NULL,"
                 + " made INTEGER NOT NULL, due INTEGER NOT NULL DEFAULT 0, timed INTEGER NOT NULL DEFAULT 0,"
-                + " done INTEGER NOT NULL DEFAULT 0, photo TEXT NOT NULL DEFAULT '', phone INTEGER NOT NULL DEFAULT 0)");
+                + " done INTEGER NOT NULL DEFAULT 0, photo TEXT NOT NULL DEFAULT '', phone INTEGER NOT NULL DEFAULT 0,"
+                + " told INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override
@@ -65,10 +68,15 @@ final class Notes extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE note ADD COLUMN photo TEXT NOT NULL DEFAULT ''");
             db.execSQL("ALTER TABLE note ADD COLUMN phone INTEGER NOT NULL DEFAULT 0");
         }
+        if (from < 3) db.execSQL("ALTER TABLE note ADD COLUMN told INTEGER NOT NULL DEFAULT 0");
     }
 
     /** 새 기록이면 id를 채우고, 있던 기록이면 고친다. */
     void save(Note n) {
+        // 화면에 떠 있던 옛 내용으로 저장해도 알린 사실은 잊지 않는다. 기한이 바뀌면 다시 알린다.
+        Note old = n.id == 0 ? null : get(n.id);
+        n.told = old != null && old.told && old.due == n.due;
+        if (old != null && (n.done || old.due != n.due || n.kind != old.kind)) Reminders.hide(c, n.id);
         ContentValues v = new ContentValues();
         v.put("kind", n.kind);
         v.put("text", n.text);
@@ -78,9 +86,17 @@ final class Notes extends SQLiteOpenHelper {
         v.put("done", n.done ? 1 : 0);
         v.put("photo", n.photo);
         v.put("phone", n.phoneOnly ? 1 : 0);
+        v.put("told", n.told ? 1 : 0);
         if (n.id == 0) n.id = getWritableDatabase().insertOrThrow("note", null, v);
         else getWritableDatabase().update("note", v, "id=?", new String[]{String.valueOf(n.id)});
         new Store(c).flag("dirty", true);
+        Reminders.schedule(c);
+    }
+
+    void told(long id) {
+        ContentValues v = new ContentValues();
+        v.put("told", 1);
+        getWritableDatabase().update("note", v, "id=?", new String[]{String.valueOf(id)});
     }
 
     Note get(long id) {
@@ -95,6 +111,8 @@ final class Notes extends SQLiteOpenHelper {
         }
         getWritableDatabase().delete("note", "id=?", new String[]{String.valueOf(id)});
         new Store(c).flag("dirty", true);
+        Reminders.hide(c, id);
+        Reminders.schedule(c);
     }
 
     List<Note> list(int kind, String find, int max) {
@@ -129,7 +147,7 @@ final class Notes extends SQLiteOpenHelper {
     private List<Note> query(String where, String[] args, String order, int max) {
         List<Note> out = new ArrayList<>();
         try (Cursor q = getReadableDatabase().query("note",
-                new String[]{"id", "kind", "text", "made", "due", "timed", "done", "photo", "phone"},
+                new String[]{"id", "kind", "text", "made", "due", "timed", "done", "photo", "phone", "told"},
                 where, args, null, null, order, String.valueOf(max))) {
             while (q.moveToNext()) {
                 Note n = new Note();
@@ -142,6 +160,7 @@ final class Notes extends SQLiteOpenHelper {
                 n.done = q.getInt(6) != 0;
                 n.photo = q.getString(7);
                 n.phoneOnly = q.getInt(8) != 0;
+                n.told = q.getInt(9) != 0;
                 out.add(n);
             }
         }

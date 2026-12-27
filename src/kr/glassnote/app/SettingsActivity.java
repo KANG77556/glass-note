@@ -63,6 +63,28 @@ public class SettingsActivity extends Activity {
             s.saveNumber("read", (read + 1) % READ.length);
             draw();
         });
+        ui.head(column, "할 일 알림");
+        int lead = Reminders.lead(this);
+        boolean may = Reminders.allowed(this);
+        ui.row(column, "기한 알림", lead < 0 ? "기한이 다가와도 알리지 않습니다"
+                        : "폰 알림과 함께 글라스로 읽어 줍니다. 날짜만 있는 할 일은 그날 오전 8시에 알립니다",
+                lead < 0 ? "끄기" : lead == 60 ? "1시간 전" : lead + "분 전", lead < 0 ? Ui.GRAY : Ui.BLUE, () -> {
+            int k = 0;
+            while (Reminders.LEADS[k] != lead) k++;
+            s.saveNumber("lead", Reminders.LEADS[(k + 1) % Reminders.LEADS.length]);
+            Reminders.schedule(this);
+            draw();
+        });
+        if (!may && lead >= 0) {
+            ui.row(column, "폰 알림 권한", "지금은 글라스 소리로만 알립니다", "허용 필요", Ui.RED, () -> {
+                boolean first = !s.flag("remindAsked");
+                s.flag("remindAsked", true);
+                if (first || shouldShowRequestPermissionRationale(Reminders.PERMISSION)) requestPermissions(new String[]{Reminders.PERMISSION}, 2);
+                else startActivity(Reminders.screen(this));
+            });
+        }
+
+        ui.head(column, "도움말");
         ui.row(column, "말하는 방법", "예문 보기", "", Ui.BLUE, () -> tell("이렇게 말해 보세요",
                 "“내일 4시까지 공문 회신하기”\n할 일로 저장하고 기한을 찾습니다.\n\n“2학년 3반 교과서 84쪽까지 나갔음”\n수업으로 저장합니다.\n\n“상담 기록, 진로 고민 이야기함”\n상담으로 폰에만 저장합니다.\n\n“할 일 읽어 줘”\n남은 할 일을 급한 순서로 읽습니다.\n\n“취소”\n저장하지 않습니다."));
         ui.row(column, "음성 인식", "내 말이 어디에서 글자로 바뀌는지", "", Ui.BLUE, () -> tell("음성 인식",
@@ -70,10 +92,10 @@ public class SettingsActivity extends Activity {
 
         ui.head(column, "업데이트");
         boolean auto = Updater.enabled(this);
-        boolean may = Updater.allowed(this);
-        ui.row(column, "자동 업데이트", "앱을 쓰지 않을 때 새 버전을 설치합니다", !auto ? "꺼짐" : may ? "켜짐" : "허용 필요",
-                !auto ? Ui.GRAY : may ? Ui.BLUE : Ui.RED, () -> {
-            if (auto && !may) {
+        boolean install = Updater.allowed(this);
+        ui.row(column, "자동 업데이트", "앱을 쓰지 않을 때 새 버전을 설치합니다", !auto ? "꺼짐" : install ? "켜짐" : "허용 필요",
+                !auto ? Ui.GRAY : install ? Ui.BLUE : Ui.RED, () -> {
+            if (auto && !install) {
                 startActivity(Updater.allowScreen(this));
                 return;
             }

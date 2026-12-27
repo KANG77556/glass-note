@@ -310,6 +310,8 @@ public class SpeakActivity extends Activity implements Ear.Heard {
         sheet.addView(ui.text(note.text, 20, Ui.INK, false), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(12)));
         String where = note.kind == Sorter.TALK ? "폰에만 저장했습니다"
                 : DriveFile.linked(this) ? "폰에 저장했고, 이 창을 닫으면 드라이브에도 저장합니다" : "폰에 저장했습니다";
+        long alarm = Reminders.at(this, note, now);
+        if (alarm != 0) where += "\n" + Sorter.when(alarm, true, now) + "에 알려 드립니다";
         sheet.addView(ui.text(where + "\n" + state, 14, Ui.GRAY, false), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(12)));
 
         sheet.addView(ui.text("분류가 다르면 눌러서 바꾸세요", 15, Ui.INK, true), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(20)));

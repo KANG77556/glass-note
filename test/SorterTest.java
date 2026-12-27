@@ -102,6 +102,19 @@ public final class SorterTest {
         docDue(doc + "제출 기한: 2026. 12. 1.까지", "");
         same("개인 정보 문서", Sorter.personal("2학년 3반 명렬표"), true);
         same("일반 문서", Sorter.personal(doc), false);
+        long h = 3_600_000L;
+        same("30분 전", Sorter.remindAt(now + h, true, 30, now), now + h / 2);
+        same("30분이 안 남으면 기한에", Sorter.remindAt(now + h / 4, true, 30, now), now + h / 4);
+        same("지난 기한", Sorter.remindAt(now - 1, true, 30, now), 0L);
+        long day = now - 9 * h - h / 2; // 오늘 0시
+        same("내일은 오전 8시", Sorter.remindAt(day + 24 * h, false, 30, now), day + 32 * h);
+        same("오늘 8시가 지났으면 오후 4시", Sorter.remindAt(day, false, 30, now), day + 16 * h);
+        same("아직 이름", Sorter.remindNow(now + h, true, 30, now), false);
+        same("알릴 때", Sorter.remindNow(now + h / 2, true, 30, now), true);
+        same("꺼진 사이 지난 것", Sorter.remindNow(now - 2 * h, true, 30, now), true);
+        same("너무 지난 것", Sorter.remindNow(now - 13 * h, true, 30, now), false);
+        same("오래된 날짜", Sorter.remindNow(day - 24 * h, false, 30, now), false);
+
         List<Notes.Note> list = new ArrayList<>();
         for (String t : new String[]{"내일 공문 보내기", "진로 상담 비밀 내용", "2학년 3반 진도 84쪽"}) {
             Sorter s = Sorter.sort(t, now);

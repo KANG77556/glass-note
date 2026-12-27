@@ -37,6 +37,8 @@ final class Ear implements RecognitionListener {
     private AudioDeviceInfo glasses;
     private boolean routed;
     private boolean over;
+    /** 마이크로 듣는 중이다. 이때는 할 일 알림이 소리를 내지 않는다. */
+    static boolean active;
     private boolean retried;
     /** 폰 안에서만 알아듣는 방식을 쓰는 중인지. 안 되면 인터넷 방식으로 바꾼다. */
     private boolean inside;
@@ -53,6 +55,7 @@ final class Ear implements RecognitionListener {
 
     /** prompt가 있으면 먼저 소리로 묻고 나서 듣는다. */
     void start(String prompt) {
+        active = true;
         if (!SpeechRecognizer.isRecognitionAvailable(c)) {
             handler.post(() -> end(null, "폰에 음성 인식 기능이 없음"));
             return;
@@ -203,6 +206,7 @@ final class Ear implements RecognitionListener {
     }
 
     private void release() {
+        active = false;
         handler.removeCallbacksAndMessages(null);
         if (recognizer != null) {
             try {

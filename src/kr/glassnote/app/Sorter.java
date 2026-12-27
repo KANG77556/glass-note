@@ -76,6 +76,26 @@ final class Sorter {
         return MEMO;
     }
 
+    // ---------- 알림 ----------
+
+    private static final long HOUR = 3_600_000L;
+
+    /**
+     * 할 일을 알릴 시각. 시각이 있으면 그 몇 분 전, 날짜만 있으면 그날 오전 8시다.
+     * 그때가 이미 지났으면 기한 시각에, 날짜만 있으면 그날 오후 4시에 알린다. 모두 지났으면 0.
+     */
+    static long remindAt(long due, boolean timed, int lead, long now) {
+        long first = timed ? due - lead * 60_000L : due + 8 * HOUR;
+        long last = timed ? due : due + 16 * HOUR;
+        return first > now ? first : last > now ? last : 0;
+    }
+
+    /** 지금 알려야 하는지. 폰이 꺼져 있었으면 기한이 조금 지난 것도 알린다. */
+    static boolean remindNow(long due, boolean timed, int lead, long now) {
+        long first = timed ? due - lead * 60_000L : due + 8 * HOUR;
+        return first <= now && now < due + (timed ? 12 : 24) * HOUR;
+    }
+
     // ---------- 문서 ----------
 
     private static final Pattern PRIVATE = Pattern.compile(

@@ -109,6 +109,13 @@ public class MainActivity extends Activity {
             }), Ui.size(Ui.MATCH, ui.dp(52), ui.dp(12)));
         }
 
+        if (askReminders()) {
+            column.addView(ui.button("할 일 알림을 받으려면 눌러서 허용하세요", 15, Ui.SOFT, Ui.BLUE, ui.dp(16), () -> {
+                new Store(this).flag("remindAsked", true);
+                requestPermissions(new String[]{Reminders.PERMISSION}, 1);
+            }), Ui.size(Ui.MATCH, ui.dp(52), ui.dp(12)));
+        }
+
         String problem = new Store(this).note("driveProblem");
         if (!problem.isEmpty()) {
             TextView warn = ui.text("구글 드라이브에 저장하지 못했습니다. 기록은 폰에 있습니다. 눌러서 다시 연결하세요.", 15, Ui.RED, true);
@@ -160,6 +167,14 @@ public class MainActivity extends Activity {
         }
         ui.show(column);
         showStatus();
+    }
+
+    /** 알릴 할 일이 생겼을 때 한 번만 권한을 권한다. 그 뒤에는 설정에서 켤 수 있다. */
+    private boolean askReminders() {
+        if (Reminders.allowed(this) || new Store(this).flag("remindAsked")) return false;
+        long now = System.currentTimeMillis();
+        for (Notes.Note n : Notes.of(this).todos()) if (Reminders.at(this, n, now) != 0) return true;
+        return false;
     }
 
     private void open() {
