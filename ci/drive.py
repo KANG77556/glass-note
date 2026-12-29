@@ -162,3 +162,8 @@ def update():
 step('업데이트', update)
 c = crashes(); check('치명적 오류 없음', not c, c[:6])
 open('out/crash.txt', 'w').write(adb('logcat', '-d', '-b', 'crash')); open('out/log.txt', 'w').write(adb('logcat', '-d', '-s', 'GlassNote', 'FAKE', 'AndroidRuntime'))
+
+# The report must not advertise successful CI when an assertion failed.
+# Write evidence first so the workflow's always() upload preserves diagnostics.
+if any(line.startswith(('실패 ', '단계 오류 ')) for line in report):
+    raise SystemExit(1)

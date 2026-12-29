@@ -110,7 +110,7 @@
     return out;
   }
 
-  async function read(ort, det, rec, chars, img, progress) {
+  async function recognize(ort, det, rec, chars, img, progress) {
     const k = Math.min(1, LONG / Math.max(img.width, img.height));
     const w = Math.max(32, Math.round(img.width * k / 32) * 32), h = Math.max(32, Math.round(img.height * k / 32) * 32);
     const found = await det.run({ [det.inputNames[0]]: new ort.Tensor('float32', detInput(img, w, h), [1, 3, h, w]) });
@@ -125,13 +125,25 @@
       Object.assign(b, decode(got.data, got.dims[1], got.dims[2], chars)); done++;
       if (progress) progress(done, list.length);
     }
-    return rows(list.filter(b => b.text && b.score > 0.5)).map(r => r.items.map(b => b.text).join('  ')).join('\n');
+    return list;
   }
 
+  function plain(list) { return rows(list.filter(b => b.text && b.score > 0.5)).map(r => r.items.map(b => b.text).join('  ')).join('\n'); }
+  async function read(ort, det, rec, chars, img, progress) {
+    return plain(await recognize(ort, det, rec, chars, img, progress));
+  }
+  async function readPage(ort, det, rec, chars, img, progress, layout) {
+    const list = await recognize(ort, det, rec, chars, img, progress);
+    const text = plain(list);
+    // Layout failure must not discard successful OCR.
+    let form = null;
+    try { form=layout.structure(img,list); } catch (_) { /* plain text remains available */ }
+    return {text, layout:form};
+  }
   function dict(text) {
     const c = text.split('\n'); if (c[c.length - 1] === '') c.pop(); c.push(' ');
     return c;
   }
-  const api = { read, dict, boxes, crop, detInput };
+  const api = { read, readPage, dict, boxes, crop, detInput };
   if (typeof module !== 'undefined') module.exports = api; else root.Ocr = api;
 })(this);

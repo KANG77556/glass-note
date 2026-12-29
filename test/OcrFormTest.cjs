@@ -1,0 +1,18 @@
+/* Integration using bundled PP-OCR models. Run from repo root after generating
+ * RGBA fixtures with Python/Pillow as documented in docs/SCAN-FORM-PLAN.md. */
+const fs=require('node:fs'),path=require('node:path'),ort=require('../assets/ocr/ort.wasm.min.js'),ocr=require('../assets/ocr/ocr.js'),layout=require('../assets/ocr/layout.js'),assert=require('node:assert/strict');
+(async()=>{
+  ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=path.resolve('assets/ocr')+'/';
+  const model=async n=>ort.InferenceSession.create(fs.readFileSync('assets/ocr/'+n),{executionProviders:['wasm']});
+  const [det,rec]=await Promise.all([model('det.onnx'),model('rec.onnx')]);const dict=ocr.dict(fs.readFileSync('assets/ocr/dict.txt','utf8'));
+  const read=(name,width,height)=>ocr.readPage(ort,det,rec,dict,{width,height,data:fs.readFileSync('build/'+name+'.rgba')},null,layout);
+  const orig=await read('letter',2048,1536);
+  assert.match(orig.text,/겨울방학/);assert.equal(orig.layout.tables.length,0);assert.ok(orig.layout.blocks.length>=10);
+  const form=await read('form',1200,1600);
+  assert.equal(form.layout.tables.length,1);assert.deepEqual(form.layout.tables[0].rows.map(r=>r.map(c=>c.text)),[['성명',''],['신청일',''],['업무명','자료 정리'],['비고','']]);
+  assert.equal(form.layout.blocks[0].role,'title');
+  const tilted=await read('form-tilted',1200,1600);
+  assert.equal(tilted.layout.tables.length,1);assert.equal(tilted.layout.tables[0].rows[2][1].text.replace(/\s/g,''),'자료정리');
+  fs.writeFileSync('build/scan-form-ocr.json',JSON.stringify(form));fs.writeFileSync('build/scan-letter-ocr.json',JSON.stringify(orig));
+  console.log('Actual bundled OCR model integration: 3 documents (plain, table, rolled table) passed');
+})().catch(e=>{console.error(e);process.exit(1)});

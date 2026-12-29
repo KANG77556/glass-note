@@ -1,0 +1,3 @@
+Blank template from https://github.com/airmang/python-hwpx/blob/1ab95cc43591cd63f4b5265e8d8238235ff2281a/src/hwpx/data/Skeleton.hwpx
+Apache-2.0. Syntax reference: https://github.com/hancom-io/hwpx-owpml-model (1453388472c703a4b299a0834f425cdac16644b9), Hancom Tech https://tech.hancom.com/hwpxformat/
+Only the empty HWPX package is distributed, not the Python library or Hancom code.

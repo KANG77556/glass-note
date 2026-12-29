@@ -29,6 +29,9 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 
 /** 문서를 찍어 글자를 뽑고, 읽어 주고, 저장한다. 저장한 문서를 다시 볼 때도 이 화면을 쓴다. */
 public class DocActivity extends Activity {
@@ -42,6 +45,7 @@ public class DocActivity extends Activity {
     private static final int ASK_GLASS = 3;
     private static final int ASK_GLASS_CAMERA = 4;
     private static final int ASK_PHONE = 5;
+    private static final int EXPORT_HWPX = 6;
 
     private interface Source {
         File get() throws IOException;
@@ -246,6 +250,10 @@ public class DocActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (result != RESULT_OK) return;
+        if (code == EXPORT_HWPX) {
+            if (data != null && data.getData() != null && note != null) exportHwpx(data.getData());
+            return;
+        }
         fromGlasses = false;
         if (code == CAMERA) work(() -> ShotProvider.file(this));
         else if (code == PICK && data != null && data.getData() != null) {
@@ -288,21 +296,22 @@ public class DocActivity extends Activity {
             }
 
             @Override
-            public void done(String text, String problem) {
-                finished(name, text, problem);
+            public void done(String text, String layout, String problem) {
+                finished(name, text, layout, problem);
             }
         });
     }
 
-    private void finished(String name, String text, String problem) {
+    private void finished(String name, String text, String layout, String problem) {
         if (isDestroyed()) return;
         boolean again = note != null;
-        if (problem == null && text.replaceAll("[^가-힣A-Za-z0-9]", "").length() < 8 && turns < 4) {
+        boolean grid = problem == null && FormDocument.hasTable(layout == null ? "" : layout);
+        if (problem == null && !grid && text.replaceAll("[^가-힣A-Za-z0-9]", "").length() < 8 && turns < 4) {
             turns++;
             turn(name);
             return;
         }
-        if (problem != null || text.trim().isEmpty()) {
+        if (problem != null || (!grid && text.trim().isEmpty())) {
             String why = problem != null ? problem : "사진에서 글자를 찾지 못했습니다. 더 가까이, 밝은 곳에서 찍어 보세요.";
             Speaker.say(this, why);
             if (again) {
@@ -324,6 +333,8 @@ public class DocActivity extends Activity {
             note.phoneOnly = Sorter.personal(text);
         }
         note.text = text.trim();
+        note.layout = layout == null ? "" : layout;
+        if (Sorter.personal(note.text)) note.phoneOnly = true;
         Notes.of(this).save(note);
         step = SHOWN;
         loadPicture();
@@ -432,6 +443,9 @@ public class DocActivity extends Activity {
         body.setTextIsSelectable(true);
         body.setLineSpacing(0, 1.35f);
         column.addView(body, Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(16)));
+        column.addView(ui.text(FormDocument.summary(note.layout), 15, Ui.GRAY, false), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(12)));
+        column.addView(ui.button("한글 HWPX로 저장", 17, Ui.BLUE, Color.WHITE, ui.dp(20), this::chooseHwpx),
+                Ui.size(Ui.MATCH, ui.dp(60), ui.dp(12)));
 
         ui.row(column, "드라이브 저장", note.phoneOnly ? "이 문서는 드라이브에 넣지 않습니다" : DriveFile.linked(this)
                         ? "글자만 저장합니다. 학생 정보가 있으면 폰에만 두세요" : "설정에서 드라이브를 연결하면 글자를 저장합니다",
@@ -478,10 +492,46 @@ public class DocActivity extends Activity {
                 .setPositiveButton("저장", (d, w) -> {
                     String s = text.getText().toString().trim();
                     if (s.isEmpty()) return;
+                    if (!note.text.equals(s)) note.layout = ""; // 고친 글자를 옛 OCR 좌표로 덮어쓰지 않는다.
                     note.text = s;
+                    if (Sorter.personal(s)) note.phoneOnly = true;
                     Notes.of(this).save(note);
                     draw();
                 }).show();
+    }
+
+    private void chooseHwpx() {
+        new AlertDialog.Builder(this).setTitle("한글 문서로 저장")
+                .setMessage(FormDocument.summary(note.layout) + "\n\n글자와 표는 편집할 수 있습니다. 원본과 대조하고 개인정보가 있는 경우 저장 위치를 확인하세요.")
+                .setNegativeButton("취소", null).setPositiveButton("저장 위치 선택", (d,w) -> {
+                    String title = note.title().replaceAll("[^가-힣A-Za-z0-9 ._-]", "_");
+                    if (title.length() > 60) title = title.substring(0, 60);
+                    try {
+                        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                .setType("application/hwp+zip").putExtra(Intent.EXTRA_TITLE, title + ".hwpx"), EXPORT_HWPX);
+                    } catch (ActivityNotFoundException e) { tell("파일 저장 앱을 열지 못했습니다."); }
+                }).show();
+    }
+
+    private void exportHwpx(Uri uri) {
+        final String text = note.text, layout = note.layout;
+        new Thread(() -> {
+            try {
+                // 생성 성공 뒤에만 선택한 파일에 쓴다. 원본 기록과 사진은 수정하지 않는다.
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                try (InputStream template = getAssets().open("hwpx/skeleton.hwpx")) {
+                    HwpxWriter.write(template, bytes, FormDocument.blocks(text, layout));
+                }
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null) throw new IOException("파일을 열지 못함");
+                    bytes.writeTo(out);
+                }
+                handler.post(() -> { if (!isDestroyed()) tell("한글 HWPX 파일을 저장했습니다. 한글에서 열어 원본과 대조하세요."); });
+            } catch (IOException | RuntimeException e) {
+                Log.w("GlassNote", "hwpx export", e);
+                handler.post(() -> { if (!isDestroyed()) tell("한글 문서를 저장하지 못했습니다. 원본 기록은 그대로 있습니다."); });
+            }
+        }, "hwpx").start();
     }
 
     private void askDelete() {

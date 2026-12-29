@@ -29,14 +29,14 @@ final class Reader {
         void progress(int done, int all);
 
         /** 읽었으면 problem이 null이다. */
-        void done(String text, String problem);
+        void done(String text, String layout, String problem);
     }
 
     private static final String HOME = "https://note.invalid/";
     private static final long LIMIT_MS = 180_000;
     private final Activity a;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable late = () -> end(null, "글자를 읽는 데 너무 오래 걸립니다");
+    private final Runnable late = () -> end(null, null, "글자를 읽는 데 너무 오래 걸립니다");
     private WebView web;
     private boolean loaded;
     private volatile File photo;
@@ -58,7 +58,7 @@ final class Reader {
             else if (loaded) go();
         } catch (RuntimeException e) { // 웹 화면 부품이 업데이트 중이거나 꺼진 폰
             Log.w("GlassNote", "reader", e);
-            handler.post(() -> end(null, "폰의 웹 화면 부품(Android System WebView)을 열지 못했습니다"));
+            handler.post(() -> end(null, null, "폰의 웹 화면 부품(Android System WebView)을 열지 못했습니다"));
         }
     }
 
@@ -95,7 +95,7 @@ final class Reader {
             /** 메모리가 모자라 웹 화면이 죽어도 앱은 살린다. (안드로이드 8 이상에서 불린다) */
             public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 close();
-                end(null, "메모리가 모자라 글자를 읽지 못했습니다");
+                end(null, null, "메모리가 모자라 글자를 읽지 못했습니다");
                 return true;
             }
         });
@@ -134,9 +134,9 @@ final class Reader {
         }
 
         @JavascriptInterface
-        public void done(int id, String text) {
+        public void done(int id, String text, String layout) {
             handler.post(() -> {
-                if (id == job) end(text, null);
+                if (id == job) end(text, layout, null);
             });
         }
 
@@ -144,16 +144,16 @@ final class Reader {
         public void failed(int id, String why) {
             Log.w("GlassNote", "reader " + why);
             handler.post(() -> {
-                if (id == job) end(null, "글자를 읽지 못했습니다");
+                if (id == job) end(null, null, "글자를 읽지 못했습니다");
             });
         }
     }
 
-    private void end(String text, String problem) {
+    private void end(String text, String layout, String problem) {
         handler.removeCallbacks(late);
         Result r = result;
         result = null;
-        if (r != null) r.done(text, problem);
+        if (r != null) r.done(text, layout, problem);
     }
 
     /** 화면을 다시 그리면 웹 화면이 떨어져 나가므로 다시 붙인다. */

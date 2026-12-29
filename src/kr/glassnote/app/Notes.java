@@ -23,6 +23,8 @@ final class Notes extends SQLiteOpenHelper {
         boolean done;
         /** 찍은 사진 파일 이름. 문서에만 있다. */
         String photo = "";
+        /** 로컬 OCR 좌표와 표 구조. 기존 기록은 빈 문자열. */
+        String layout = "";
         /** 드라이브에 넣지 않는다. */
         boolean phoneOnly;
         /** 기한을 이미 알렸다. */
@@ -44,7 +46,7 @@ final class Notes extends SQLiteOpenHelper {
     private final Context c;
 
     private Notes(Context c) {
-        super(c, "notes.db", null, 3);
+        super(c, "notes.db", null, 4);
         this.c = c;
     }
 
@@ -58,7 +60,7 @@ final class Notes extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE note (id INTEGER PRIMARY KEY AUTOINCREMENT, kind INTEGER NOT NULL, text TEXT NOT NULL,"
                 + " made INTEGER NOT NULL, due INTEGER NOT NULL DEFAULT 0, timed INTEGER NOT NULL DEFAULT 0,"
                 + " done INTEGER NOT NULL DEFAULT 0, photo TEXT NOT NULL DEFAULT '', phone INTEGER NOT NULL DEFAULT 0,"
-                + " told INTEGER NOT NULL DEFAULT 0)");
+                + " told INTEGER NOT NULL DEFAULT 0, layout TEXT NOT NULL DEFAULT '')");
     }
 
     @Override
@@ -69,6 +71,7 @@ final class Notes extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE note ADD COLUMN phone INTEGER NOT NULL DEFAULT 0");
         }
         if (from < 3) db.execSQL("ALTER TABLE note ADD COLUMN told INTEGER NOT NULL DEFAULT 0");
+        if (from < 4) db.execSQL("ALTER TABLE note ADD COLUMN layout TEXT NOT NULL DEFAULT ''");
     }
 
     /** 새 기록이면 id를 채우고, 있던 기록이면 고친다. */
@@ -85,6 +88,7 @@ final class Notes extends SQLiteOpenHelper {
         v.put("timed", n.timed ? 1 : 0);
         v.put("done", n.done ? 1 : 0);
         v.put("photo", n.photo);
+        v.put("layout", n.layout);
         v.put("phone", n.phoneOnly ? 1 : 0);
         v.put("told", n.told ? 1 : 0);
         if (n.id == 0) n.id = getWritableDatabase().insertOrThrow("note", null, v);
@@ -147,7 +151,7 @@ final class Notes extends SQLiteOpenHelper {
     private List<Note> query(String where, String[] args, String order, int max) {
         List<Note> out = new ArrayList<>();
         try (Cursor q = getReadableDatabase().query("note",
-                new String[]{"id", "kind", "text", "made", "due", "timed", "done", "photo", "phone", "told"},
+                new String[]{"id", "kind", "text", "made", "due", "timed", "done", "photo", "phone", "told", "layout"},
                 where, args, null, null, order, String.valueOf(max))) {
             while (q.moveToNext()) {
                 Note n = new Note();
@@ -161,6 +165,7 @@ final class Notes extends SQLiteOpenHelper {
                 n.photo = q.getString(7);
                 n.phoneOnly = q.getInt(8) != 0;
                 n.told = q.getInt(9) != 0;
+                n.layout = q.getString(10);
                 out.add(n);
             }
         }

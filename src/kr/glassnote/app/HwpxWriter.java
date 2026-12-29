@@ -1,0 +1,110 @@
+package kr.glassnote.app;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.zip.*;
+import javax.xml.parsers.*;
+import javax.xml.transform.*;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import org.w3c.dom.*;
+
+/** Offline HWPX package writer. Uses a licensed empty template; no network or Android dependency. */
+final class HwpxWriter {
+    private static final String HP="http://www.hancom.co.kr/hwpml/2011/paragraph";
+    private static final String HH="http://www.hancom.co.kr/hwpml/2011/head";
+    static final int PAGE_WIDTH=42520;
+    static final class Block {
+        String text; boolean title; String[][] cells; int[] widths, heights;
+        static Block text(String text,boolean title){Block b=new Block();b.text=text;b.title=title;return b;}
+        static Block table(String[][] cells,int[] widths,int[] heights){Block b=new Block();b.cells=cells;b.widths=widths;b.heights=heights;return b;}
+    }
+    private int next=1, titlePara,titleChar,border;
+    private final Document section,header;
+    private HwpxWriter(Document section,Document header){this.section=section;this.header=header;}
+    static void write(InputStream template,OutputStream destination,List<Block> blocks)throws IOException{
+        Map<String,byte[]> files=new LinkedHashMap<>();
+        try(ZipInputStream in=new ZipInputStream(template)){
+            for(ZipEntry e;(e=in.getNextEntry())!=null;){ByteArrayOutputStream bytes=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){bytes.write(b,0,n);if(bytes.size()>5_000_000)throw new IOException("template entry too large");}files.put(e.getName(),bytes.toByteArray());}
+        }
+        if(!Arrays.equals(files.get("mimetype"),"application/hwp+zip".getBytes(StandardCharsets.UTF_8)))throw new IOException("HWPX template invalid");
+        try{
+            DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();f.setNamespaceAware(true);f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            DocumentBuilder p=f.newDocumentBuilder();
+            Document sec=p.parse(new ByteArrayInputStream(files.get("Contents/section0.xml")));
+            Document head=p.parse(new ByteArrayInputStream(files.get("Contents/header.xml")));
+            HwpxWriter w=new HwpxWriter(sec,head);w.prepare();
+            StringBuilder summary=new StringBuilder();
+            for(Block b:blocks){if(b.cells!=null){w.table(b);for(String[] row:b.cells){for(String cell:row)summary.append(cell).append('\t');summary.append('\n');}}
+                else {sec.getDocumentElement().appendChild(w.paragraph(b.text,b.title));summary.append(b.text).append('\n');}}
+            files.put("Contents/section0.xml",xml(sec));files.put("Contents/header.xml",xml(head));
+            files.put("Preview/PrvText.txt",summary.toString().getBytes(StandardCharsets.UTF_8));
+            Document meta=p.parse(new ByteArrayInputStream(files.get("Contents/content.hpf")));
+            String opf="http://www.idpf.org/2007/opf/";
+            Element mt=(Element)meta.getElementsByTagNameNS(opf,"title").item(0);
+            if(mt!=null)mt.setTextContent(blocks.isEmpty()||blocks.get(0).cells!=null?"업무 노트":clean(blocks.get(0).text));
+            NodeList fields=meta.getElementsByTagNameNS(opf,"meta");
+            for(int i=0;i<fields.getLength();i++){
+                Element e=(Element)fields.item(i);String name=e.getAttribute("name");
+                if(name.equals("creator")||name.equals("lastsaveby"))e.setTextContent("업무 노트");
+                if(name.equals("CreatedDate")||name.equals("ModifiedDate"))e.setTextContent(java.time.Instant.now().toString());
+                if(name.equals("date"))e.setTextContent("");
+            }
+            files.put("Contents/content.hpf",xml(meta));
+        } catch(ParserConfigurationException|org.xml.sax.SAXException|TransformerException|RuntimeException e){throw new IOException("문서 작성 실패",e);}
+        try(ZipOutputStream out=new ZipOutputStream(destination)){
+            byte[] mime=files.remove("mimetype");CRC32 crc=new CRC32();crc.update(mime);ZipEntry entry=new ZipEntry("mimetype");entry.setMethod(ZipEntry.STORED);entry.setSize(mime.length);entry.setCompressedSize(mime.length);entry.setCrc(crc.getValue());out.putNextEntry(entry);out.write(mime);out.closeEntry();
+            for(Map.Entry<String,byte[]> f:files.entrySet()){out.putNextEntry(new ZipEntry(f.getKey()));out.write(f.getValue());out.closeEntry();}
+        }
+    }
+    private static byte[] xml(Document d)throws TransformerException{
+        Transformer t=TransformerFactory.newInstance().newTransformer();t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
+        ByteArrayOutputStream b=new ByteArrayOutputStream();t.transform(new DOMSource(d),new StreamResult(b));return b.toByteArray();
+    }
+    private static Element el(Document d,String ns,String name,String...attrs){Element e=d.createElementNS(ns,name);for(int i=0;i<attrs.length;i+=2)e.setAttribute(attrs[i],attrs[i+1]);return e;}
+    private Element hp(String name,String...attrs){return el(section,HP,"hp:"+name,attrs);}
+    private static Element append(Element parent,Element child){parent.appendChild(child);return child;}
+    private static void remove(NodeList list){while(list.getLength()>0){Node n=list.item(0);n.getParentNode().removeChild(n);}}
+    private Element cloneStyle(String type,String parentType,int source){
+        Element owner=(Element)header.getElementsByTagNameNS(HH,parentType).item(0);
+        NodeList list=owner.getElementsByTagNameNS(HH,type);
+        int max=-1;Element old=null;for(int i=0;i<list.getLength();i++){Element e=(Element)list.item(i);int id=Integer.parseInt(e.getAttribute("id"));max=Math.max(max,id);if(id==source)old=e;}
+        if(old==null)throw new IllegalStateException(type);
+        Element copy=(Element)old.cloneNode(true);copy.setAttribute("id",String.valueOf(max+1));owner.appendChild(copy);owner.setAttribute("itemCnt",String.valueOf(list.getLength()));return copy;
+    }
+    private void prepare(){
+        remove(section.getElementsByTagNameNS(HP,"linesegarray"));
+        Element para=cloneStyle("paraPr","paraProperties",0);titlePara=Integer.parseInt(para.getAttribute("id"));
+        ((Element)para.getElementsByTagNameNS(HH,"align").item(0)).setAttribute("horizontal","CENTER");
+        Element ch=cloneStyle("charPr","charProperties",0);titleChar=Integer.parseInt(ch.getAttribute("id"));ch.setAttribute("height","1600");
+        Element fill=cloneStyle("borderFill","borderFills",1);border=Integer.parseInt(fill.getAttribute("id"));
+        for(String edge:new String[]{"leftBorder","rightBorder","topBorder","bottomBorder"})((Element)fill.getElementsByTagNameNS(HH,edge).item(0)).setAttribute("type","SOLID");
+    }
+    private Element paragraph(String text,boolean title){
+        Element p=hp("p","id",String.valueOf(next++),"paraPrIDRef",String.valueOf(title?titlePara:0),"styleIDRef","0","pageBreak","0","columnBreak","0","merged","0");
+        Element run=append(p,hp("run","charPrIDRef",String.valueOf(title?titleChar:0)));
+        Element t=append(run,hp("t"));t.setTextContent(clean(text));return p;
+    }
+    private static String clean(String s){StringBuilder b=new StringBuilder();if(s!=null)for(int i=0;i<s.length();){int x=s.codePointAt(i);i+=Character.charCount(x);if(x==9||x==10||x==13||x>=32&&x<=0xD7FF||x>=0xE000&&x<=0xFFFD||x>=0x10000&&x<=0x10FFFF)b.appendCodePoint(x);}return b.toString();}
+    private void table(Block b){
+        int rows=b.cells.length,cols=b.widths.length;if(rows<1||rows>80||cols<1||cols>30||b.heights.length!=rows)throw new IllegalArgumentException("table dimensions");
+        int totalW=0,totalH=0;for(int w:b.widths){if(w<100)throw new IllegalArgumentException("width");totalW+=w;}for(int h:b.heights){if(h<100)throw new IllegalArgumentException("height");totalH+=h;}if(totalW>PAGE_WIDTH)throw new IllegalArgumentException("table too wide");
+        Element p=paragraph("",false);section.getDocumentElement().appendChild(p);Element run=(Element)p.getFirstChild();remove(run.getElementsByTagNameNS(HP,"t"));
+        String edge=String.valueOf(border);
+        Element table=append(run,hp("tbl","id",String.valueOf(100000+next++),"zOrder","0","numberingType","TABLE","textWrap","TOP_AND_BOTTOM","textFlow","BOTH_SIDES","lock","0","dropcapstyle","None","pageBreak","CELL","repeatHeader","0","rowCnt",String.valueOf(rows),"colCnt",String.valueOf(cols),"cellSpacing","0","borderFillIDRef",edge,"noAdjust","0"));
+        append(table,hp("sz","width",String.valueOf(totalW),"widthRelTo","ABSOLUTE","height",String.valueOf(totalH),"heightRelTo","ABSOLUTE","protect","0"));
+        append(table,hp("pos","treatAsChar","1","affectLSpacing","0","flowWithText","1","allowOverlap","0","holdAnchorAndSO","0","vertRelTo","PARA","horzRelTo","PARA","vertAlign","TOP","horzAlign","LEFT","vertOffset","0","horzOffset","0"));
+        append(table,hp("outMargin","left","0","right","0","top","0","bottom","0"));append(table,hp("inMargin","left","510","right","510","top","141","bottom","141"));
+        for(int y=0;y<rows;y++){
+            if(b.cells[y].length!=cols)throw new IllegalArgumentException("nonrectangular table");
+            Element tr=append(table,hp("tr"));
+            for(int x=0;x<cols;x++){
+                Element tc=append(tr,hp("tc","name","","header","0","hasMargin","0","protect","0","editable","0","dirty","1","borderFillIDRef",edge));
+                Element sub=append(tc,hp("subList","id","","textDirection","HORIZONTAL","lineWrap","BREAK","vertAlign","CENTER","linkListIDRef","0","linkListNextIDRef","0","textWidth","0","textHeight","0","hasTextRef","0","hasNumRef","0"));
+                append(sub,paragraph(b.cells[y][x],false));
+                append(tc,hp("cellAddr","colAddr",String.valueOf(x),"rowAddr",String.valueOf(y)));append(tc,hp("cellSpan","colSpan","1","rowSpan","1"));append(tc,hp("cellSz","width",String.valueOf(b.widths[x]),"height",String.valueOf(b.heights[y])));append(tc,hp("cellMargin","left","510","right","510","top","141","bottom","141"));
+            }
+        }
+    }
+}
