@@ -15,7 +15,7 @@ python - <<'PYCODE'
 from PIL import Image
 from pathlib import Path
 Path('build').mkdir(exist_ok=True)
-for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form'),('test/fixtures/form-merged.png','merged-form'),('test/fixtures/form-perspective.png','perspective-form')]:
+for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form'),('test/fixtures/form-merged.png','merged-form'),('test/fixtures/form-perspective.png','perspective-form'),('test/fixtures/form-dense.png','dense-form')]:
     im=Image.open(file).convert('RGBA')
     Path('build/'+name+'.rgba').write_bytes(im.tobytes())
     if name in ('form','merged-form'):
@@ -46,3 +46,10 @@ JDK로 HwpxWriterTest.java 및 FormDocumentTest.java를 실행한다. FormDocume
 - 원근 기울기와 그림자가 있는 사진에서 국소 대비와 교차 선분으로 닫힌 일반 표를 검출한다. 해당 경로는 병합을 추정하지 않으며 원본 대조 표시를 유지한다. 닫히지 않은 별도 표는 글자로 남긴다. 가상 6행×3열 복원과 실제 OCR-HWPX 생성 확인. 사용자 제공 사진의 화면 축소본에서도 첫 8행×3열 표를 확인했으며, 개인 사진/인식문은 개발 저장소에 포함하지 않는다.
 - 기존 사진에서 "양식 다시 인식"을 명시적으로 선택하면 재촬영 없이 처리하며, 성공 시 글자와 구조만 갱신하고 원본 사진은 자동 회전하지 않는다. 수동 교정 내용 덮어쓰기 여부를 사용자에게 알린다.
 - 호스트 시험: test/AndroidHwpxCompatibilityTest.java, test/PerspectiveFormTest.java. 실제 AOSP DOM 확인은 test/AndroidLibcoreHwpxTest.java를 컴파일한 뒤 classpath에 검증된 Robolectric android-all 17-robolectric-16653203.jar를 지정하여 실행(앱에 포함하지 않음).
+
+## 0.5.3 복합 업무분장표 개선
+- 실기 0.5.2: HWPX 저장·열기 성공. 세로 병합 다수의 4열 원본에 대해 부분 2열 표가 추출되고 빠진 열의 글자가 다른 쪽에 나오는 문제 확인.
+- 복합 원근표: 긴 내부 세로선과 완전한 바깥 프레임을 먼저 찾고 국소 명암 대비로 행을 검출한다. 각 구간의 선 증거와 OCR 글자 가림을 사용해 직사각형 병합을 구성한다. 불완전한 원근·병합은 반드시 검토 표시를 남긴다. 일반표·직선 병합표 기존 경로와 깨진 표 거부 시험을 유지한다.
+- 16행×4열 가상 업무분장표에서 세로 병합(4,2,5,3행), 54개 편집 셀, 실제 번들 OCR 모델 통과. 사용자 제공 화면의 원본 사진 축소본에서도 16×4 및 4개 병합 영역 검증(AOSP DOM으로 HWPX 생성). 사용자 화면/개인 이름 및 기록은 저장소에 넣지 않는다.
+- 10행 이상, 4열 이상 표의 HWPX는 전체 인쇄 가능 너비, 8pt 글자, 130% 줄 간격, 왼쪽 정렬, 작은 셀 여백을 사용한다. 나뉘는 경우 첫 행을 반복한다. 일반표는 본문 왼쪽 정렬을 적용한다. 손글씨 또는 기호 위주의 약한 인식 결과가 제목으로 과도하게 확대되지 않도록 제목 판정을 보수화한다.
+- 검증: layout 10개, 번들 OCR 7문서, dense HWPX 6개, 기존 HWPX 7개, OCR-HWPX 9개, 병합 10개, Android 호스트 호환 6개, AOSP 실제 DOM 호스트 검증, 시험판 격리 6개, 분류·저장 78개. 실제 0.5.3 휴대폰에서 업데이트·원본 재인식·저장·페이지 확인은 대기.

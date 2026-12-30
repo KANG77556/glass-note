@@ -31,5 +31,12 @@ const fs=require('node:fs'),path=require('node:path'),ort=require('../assets/ocr
   assert.match(pr[1][0].text,/08:00/);assert.match(pr[1][1].text,/준비/);
   assert.equal(perspective.layout.review,true);
   fs.writeFileSync('build/perspective-form-layout.json',JSON.stringify(perspective.layout));
-  console.log('Actual bundled OCR model integration: 6 documents (plain, table, rolled table, merged, rolled merged, perspective) passed');
+  const dense=await read('dense-form',1200,1600);
+  assert.equal(dense.layout.tables.length,1,'dense perspective department frame');
+  const dr=dense.layout.tables[0].rows;
+  assert.equal(dr.length,16);assert.equal(dr[0].length,4);
+  assert.equal(dr[1][0].rowSpan,4);assert.equal(dr[5][0].rowSpan,2);assert.equal(dr[7][0].rowSpan,5);assert.equal(dr[13][0].rowSpan,3);
+  assert.match(dr[0][1].text,/직명/);assert.match(dr[0][2].text,/성명/);assert.match(dr[1][3].text,/가상/);
+  fs.writeFileSync('build/dense-form-layout.json',JSON.stringify(dense.layout));
+  console.log('Actual bundled OCR model integration: 7 documents (plain, table, rolled table, merged, rolled merged, perspective, dense department form) passed');
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -54,11 +54,11 @@ final class FormDocument {
                 int rows=ys.length()-1,cols=xs.length()-1;if(rows<1||rows>80||cols<1||cols>30||rr.length()!=rows)throw new IOException("표 구조 오류");
                 String[][] cells=new String[rows][cols];int[][] rowSpans=new int[rows][cols],colSpans=new int[rows][cols];int[] w=new int[cols],h=new int[rows];
                 double gridW=xs.getDouble(cols)-xs.getDouble(0);if(gridW<=0||!Double.isFinite(gridW))throw new IOException("표 너비 오류");
-                int tw=Math.min(HwpxWriter.PAGE_WIDTH,Math.max(9000,(int)Math.round(HwpxWriter.PAGE_WIDTH*gridW/width)));
+                boolean dense=rows>=10&&cols>=4;int tw=dense?HwpxWriter.PAGE_WIDTH:Math.min(HwpxWriter.PAGE_WIDTH,Math.max(9000,(int)Math.round(HwpxWriter.PAGE_WIDTH*gridW/width)));
                 int used=0;for(int c=0;c<cols;c++){double ratio=(xs.getDouble(c+1)-xs.getDouble(c))/gridW;if(ratio<=0||!Double.isFinite(ratio))throw new IOException("셀 너비 오류");w[c]=c==cols-1?tw-used:Math.max(100,(int)Math.floor(tw*ratio));used+=w[c];}
                 for(int r=0;r<rows;r++){
                     JSONArray a=rr.getJSONArray(r);if(a.length()!=cols)throw new IOException("셀 수 오류");
-                    h[r]=Math.max(2200,Math.min(12000,(int)Math.round(tw*(ys.getDouble(r+1)-ys.getDouble(r))/gridW)));
+                    h[r]=Math.max(dense?1600:2200,Math.min(dense?8000:12000,(int)Math.round(tw*(ys.getDouble(r+1)-ys.getDouble(r))/gridW)));
                     if(ys.getDouble(r+1)<=ys.getDouble(r))throw new IOException("셀 높이 오류");
                     for(int c=0;c<cols;c++){
                         JSONObject cell=a.getJSONObject(c);cells[r][c]=cell.getString("text");

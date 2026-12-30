@@ -15,3 +15,8 @@
 - 0.5.1 실기에서 발생한 Android XML 파서 기능 불일치와 스냅샷 NodeList 처리 문제를 재현·수정. 안드로이드 17 AOSP DOM 구현의 호스트 시험, 가상 양식 및 사용자 제공 사진 축소본의 표 구조(8x3) 검증 완료. 실제 폰에서 HWPX 저장 재시험 필요.
 - 비공개 전달 APK: glass-note-trial-0.5.2.apk (10,094,365 bytes), SHA256 9fceacb69b36afdc5f67e25f2cbba4aececeb7d8fc5c1844557bc434f59ea347.
 - 사진이나 기록이 이미 있다면 "양식 다시 인식" 후 "한글 HWPX로 저장". 원본 앱·정식 릴리스·실제 사용자 기록에는 변경을 가하지 않았다.
+
+## v0.5.3
+- 독립 앱 kr.glassnote.trial, versionCode 8, 동일 시험판 인증서. 복합 업무분장표 4열·세로 병합과 밀집 표 스타일 개선. 실제 기기 재시험 대기.
+- 비공개 APK glass-note-trial-0.5.3.apk 10,094,365 bytes, SHA256 e89a0197057aca00cc704dedf52b8f8168a3513dc45beb8d98e7027e5e306fd2.
+- 기존 앱·자동 업데이트·release/는 변경하지 않았다.

@@ -83,7 +83,7 @@ final class Updater {
     replace_exact(r,'<color name="icon_bg">#0A5CFF</color>','<color name="icon_bg">#7A3EF0</color>')
     # Java test for compatible processing/formatting is still available under original package names.
     (target/"test").mkdir()
-    for name in ["SorterTest.java","HwpxWriterTest.java","FormDocumentTest.java","MergedFormTest.java","AndroidHwpxCompatibilityTest.java","PerspectiveFormTest.java"]:
+    for name in ["SorterTest.java","HwpxWriterTest.java","FormDocumentTest.java","MergedFormTest.java","AndroidHwpxCompatibilityTest.java","PerspectiveFormTest.java","DenseFormTest.java"]:
         p=ROOT/"test"/name
         (target/"test"/name).write_text(p.read_text().replace(APP,TRIAL))
     print(f"Prepared distinct trial source: {target}")

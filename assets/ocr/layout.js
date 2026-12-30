@@ -20,6 +20,32 @@ function scan(img, horizontal){
   }
   return out;
 }
+function cellsFromRules(nr,nc,horizontal,vertical,reviewCells=false){
+    const parent=Array.from({length:nr*nc},(_,i)=>i);
+    const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
+    const join=(a,b)=>{parent[find(b)]=find(a);};
+    for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+      if(c+1<nc&&!vertical[r][c+1])join(r*nc+c,r*nc+c+1);
+      if(r+1<nr&&!horizontal[r+1][c])join(r*nc+c,(r+1)*nc+c);
+    }
+    const groups=new Map();
+    for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){const id=find(r*nc+c);if(!groups.has(id))groups.set(id,[]);groups.get(id).push([r,c]);}
+    const rows=Array.from({length:nr},()=>Array.from({length:nc},()=>({text:'',items:[],review:reviewCells})));
+    let valid=true;
+    for(const group of groups.values()){
+      const r0=Math.min(...group.map(a=>a[0])),r1=Math.max(...group.map(a=>a[0])),c0=Math.min(...group.map(a=>a[1])),c1=Math.max(...group.map(a=>a[1]));
+      if(group.length!==(r1-r0+1)*(c1-c0+1)){valid=false;break;}
+      // A rectangular connected group still cannot contain a confirmed divider.
+      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
+        if((r>r0&&horizontal[r][c])||(c>c0&&vertical[r][c]))valid=false;
+        if(r!==r0||c!==c0)rows[r][c].covered=true;
+      }
+      const cell=rows[r0][c0];if(r1>r0)cell.rowSpan=r1-r0+1;if(c1>c0)cell.colSpan=c1-c0+1;
+      for(const [r,c] of group)if(r!==r0||c!==c0){rows[r][c].anchorRow=r0;rows[r][c].anchorCol=c0;}
+    }
+    if(!valid)return null;
+    return rows;
+}
 function grid(img,boxes){
   const hs=scan(img,true),vs=scan(img,false), result=[];let review=false;
   const {width:w,height:h,data}=img;
@@ -70,29 +96,7 @@ function grid(img,boxes){
     const vertical=y.slice(1).map((to,r)=>x.map(pos=>edge(false,pos,y[r],to)));
     if(!horizontal[0].every(v=>v===1)||!horizontal[nr].every(v=>v===1)||!vertical.every(row=>row[0]===1&&row[nc]===1))continue;
     if(horizontal.some(row=>row.includes(-1))||vertical.some(row=>row.includes(-1))){review=true;continue;}
-    const parent=Array.from({length:nr*nc},(_,i)=>i);
-    const find=i=>{while(parent[i]!==i){parent[i]=parent[parent[i]];i=parent[i];}return i;};
-    const join=(a,b)=>{parent[find(b)]=find(a);};
-    for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
-      if(c+1<nc&&!vertical[r][c+1])join(r*nc+c,r*nc+c+1);
-      if(r+1<nr&&!horizontal[r+1][c])join(r*nc+c,(r+1)*nc+c);
-    }
-    const groups=new Map();
-    for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){const id=find(r*nc+c);if(!groups.has(id))groups.set(id,[]);groups.get(id).push([r,c]);}
-    const rows=Array.from({length:nr},()=>Array.from({length:nc},()=>({text:'',items:[],review:false})));
-    let valid=true;
-    for(const group of groups.values()){
-      const r0=Math.min(...group.map(a=>a[0])),r1=Math.max(...group.map(a=>a[0])),c0=Math.min(...group.map(a=>a[1])),c1=Math.max(...group.map(a=>a[1]));
-      if(group.length!==(r1-r0+1)*(c1-c0+1)){valid=false;break;}
-      // A rectangular connected group still cannot contain a confirmed divider.
-      for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
-        if((r>r0&&horizontal[r][c])||(c>c0&&vertical[r][c]))valid=false;
-        if(r!==r0||c!==c0)rows[r][c].covered=true;
-      }
-      const cell=rows[r0][c0];if(r1>r0)cell.rowSpan=r1-r0+1;if(c1>c0)cell.colSpan=c1-c0+1;
-      for(const [r,c] of group)if(r!==r0||c!==c0){rows[r][c].anchorRow=r0;rows[r][c].anchorCol=c0;}
-    }
-    if(!valid){review=true;continue;}
+    const rows=cellsFromRules(nr,nc,horizontal,vertical);if(!rows){review=true;continue;}
     result.push({x,y,rows});
   }
   return {tables:result,review};
@@ -101,7 +105,7 @@ function grid(img,boxes){
 // Secondary detector for perspective-distorted, completely ruled tables.
 // Uses local contrast instead of absolute brightness (shadows are common).
 // Never infers missing or merged boundaries on this path.
-function perspectiveGrid(img){
+function perspectiveGrid(img,boxes=[]){
   const scale=Math.min(1,900/Math.max(img.width,img.height)),w=Math.round(img.width*scale),h=Math.round(img.height*scale);
   if(w<120||h<120)return null;
   const gray=new Uint8Array(w*h);
@@ -142,7 +146,104 @@ function perspectiveGrid(img){
     }
     return result;
   }
+
+  // A dense ruled form often has long vertical boundaries but broken horizontal
+  // segments due to row-spanned department labels. Use the complete frame,
+  // not the largest fully ruled sub-table, and inspect each cell edge.
+  function denseFrame(V){
+    const strong=V.filter(l=>l.end-l.start>=h*.28&&l.good/(l.end-l.start+1)>.78).slice(0,12);
+    const candidates=[];
+    for(const c of strong)for(const d of strong){
+      const cy=(c.start+c.end)/2,dy=(d.start+d.end)/2;
+      if(d.b+d.m*dy-c.b-c.m*cy<w*.28)continue;
+      if(Math.abs(c.start-d.start)>h*.075||Math.abs(c.end-d.end)>h*.075)continue;
+      if(Math.abs(c.m-d.m)<.025)continue;
+      const tl=[c.b+c.m*c.start,c.start],tr=[d.b+d.m*d.start,d.start],
+            bl=[c.b+c.m*c.end,c.end],br=[d.b+d.m*d.end,d.end];
+      const W=Math.round((tr[0]-tl[0]+br[0]-bl[0])/2),Ht=Math.round((bl[1]-tl[1]+br[1]-tr[1])/2);
+      if(W<100||Ht<100)continue;
+      const ym=(tl[1]+tr[1]+bl[1]+br[1])/4;
+      const all=strong.filter(l=>l.b+l.m*ym>c.b+c.m*ym+6&&l.b+l.m*ym<d.b+d.m*ym-6&&
+        Math.abs(l.start-(c.start+d.start)/2)<h*.075&&Math.abs(l.end-(c.end+d.end)/2)<h*.075);
+      if(all.length<3)continue;
+      candidates.push({tl,tr,bl,br,W,Ht,area:W*Ht,c,d,all,ym});
+    }
+    candidates.sort((a,b)=>b.area-a.area);
+    const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+    const ridge=(x,y,horizontal)=>{
+      x=Math.round(x);y=Math.round(y);if(x<3||x>=w-3||y<3||y>=h-3)return false;
+      const i=y*w+x,k=horizontal?w:1,a=gray[i-3*k],b=gray[i+3*k];
+      return (gray[i]+7<Math.max(a,b)&&gray[i]+4<Math.min(a,b))||Math.abs(a-b)>18;
+    };
+    for(const f of candidates.slice(0,5)){
+      const {tl,tr,bl,br,W,Ht,c,d,all,ym}=f;
+      const map=(u,v)=>mix(mix(tl,tr,u/W),mix(bl,br,u/W),v/Ht);
+      // Keep line-specific contrast before rasterizing, robust to local folds.
+      const metric=(horizontal,pos,from,to,band=1,mask=false)=>{
+        let good=0,total=0,run=0,longest=0,visible=0,visibleGood=0;
+        const margin=Math.min(3,Math.max(1,Math.round((to-from)*.08)));
+        for(let t=Math.ceil(from)+margin;t<=Math.floor(to)-margin;t++){
+          let hit=false;
+          for(let shift=-band;shift<=band;shift++){
+            const [x,y]=map(horizontal?t:pos+shift,horizontal?pos+shift:t);
+            if(ridge(x,y,horizontal)){hit=true;break;}
+          }
+          total++;if(hit){good++;run++;longest=Math.max(longest,run);}else run=0;
+          if(mask){const [x,y]=map(horizontal?t:pos,horizontal?pos:t);
+            if(!boxes.some(b=>Math.abs(b.x*scale-x)<=b.w*scale/2+2&&Math.abs(b.y*scale-y)<=b.h*scale/2+2)){visible++;if(hit)visibleGood++;}
+          }
+        }
+        return {f:good/Math.max(1,total),r:longest/Math.max(1,total),visible,visibleGood,total};
+      };
+      // Long column rules come from independent Hough evidence; refine at
+      // the center while refusing duplicate or tiny columns.
+      const centerX=l=>(l.b+l.m*ym-(c.b+c.m*ym))/(d.b+d.m*ym-(c.b+c.m*ym))*W;
+      const xs=[0,W];for(const l of all){
+        const p=centerX(l);let peak=null;
+        for(let x=Math.max(6,Math.round(p)-4);x<=Math.min(W-6,Math.round(p)+4);x++){
+          const m=metric(false,x,0,Ht,2),q=m.f+m.r*.15;if(!peak||q>peak.q)peak={x,q,m};
+        }
+        if(peak&&peak.m.f>=.72&&!xs.some(x=>Math.abs(x-peak.x)<6))xs.push(peak.x);
+      }
+      xs.sort((a,b)=>a-b);if(xs.length<5||xs.length>31)continue;
+      const nc=xs.length-1,wide=xs.slice(1).map((v,i)=>v-xs[i]).indexOf(Math.max(...xs.slice(1).map((v,i)=>v-xs[i])));
+      const mid0=wide===nc-1?xs[1]:xs[wide+1],mid1=wide===nc-1?xs[nc-1]:xs[nc];
+      const hits=[];
+      for(let y=0;y<=Ht;y++){
+        const a=metric(true,y,xs[wide],xs[wide+1],1),b=metric(true,y,mid0,mid1,1);
+        // A long stroke in the widest cell alone can be text. Require
+        // corroborating line evidence in the two neighboring narrow columns.
+        if((b.f>.84&&b.r>.44&&a.f>.59)||(a.f>.78&&a.r>.50&&b.f>.55)){
+          hits.push({y,q:a.f+a.r+b.f+b.r});
+        }
+      }
+      const clusters=[];for(const v of hits){const g=clusters.at(-1);if(g&&v.y-g.at(-1).y<5)g.push(v);else clusters.push([v]);}
+      const ys=clusters.map(g=>g.sort((a,b)=>b.q-a.q)[0].y);
+      if(ys.length<11||ys.length>81||ys[0]>Math.max(9,Ht*.025)||Ht-ys.at(-1)>Math.max(9,Ht*.025))continue;
+      const nr=ys.length-1;
+      const edge=(horizontal,pos,from,to)=>{
+        const m=metric(horizontal,pos,from,to,2,true);
+        if(m.f>=.86&&m.r>=.53)return 1;
+        if(m.f<=.15)return 0;
+        // Text overlapping a nominal edge is not a divider. Where sufficient
+        // clear pixels have no stroke, allow a review-marked merged cell.
+        if(m.visible>=Math.max(5,m.total*.22)&&m.visibleGood/Math.max(1,m.visible)<=.22)return 0;
+        // Short, discontinuous ink cannot establish a rule. In a confirmed
+        // dense department column keep the uncertain structure reviewable.
+        if(horizontal&&m.f<.86&&(m.r<.50||m.visible<m.total*.22))return 0;
+        return 1;
+      };
+      const horizontal=ys.map((y,r)=>xs.slice(1).map((x,i)=>r===0||r===nr?1:edge(true,y,xs[i],x)));
+      const vertical=ys.slice(1).map((y,r)=>xs.map((x,i)=>i===0||i===nc?1:edge(false,x,ys[r],y)));
+      const rows=cellsFromRules(nr,nc,horizontal,vertical,true);if(!rows)continue;
+      const hs=ys.map(y=>{const a=map(0,y),b=map(W,y),m=(b[1]-a[1])/(b[0]-a[0]);return {m,b:(a[1]-m*a[0])/scale};});
+      const vs=xs.map(x=>{const a=map(x,0),b=map(x,Ht),m=(b[0]-a[0])/(b[1]-a[1]);return {m,b:(a[0]-m*a[1])/scale};});
+      return {x:xs.map(x=>map(x,Ht/2)[0]/scale),y:ys.map(y=>map(W/2,y)[1]/scale),rows,projected:{h:hs,v:vs}};
+    }
+    return null;
+  }
   const H=detect(true),V=detect(false);if(H.length<3||V.length<3)return null;
+  const dense=denseFrame(V);if(dense)return dense;
   const meet=(a,b)=>{const x=(b.m*a.b+b.b)/(1-b.m*a.m);return [x,a.m*x+a.b];};
   const tol=Math.max(5,Math.min(w,h)*.013);
   const within=(line,p)=>p>=line.start-tol&&p<=line.end+tol;
@@ -207,7 +308,7 @@ function structure(img,detected){
     // straight-grid evidence; permit perspective recovery only when the raw
     // rule-only detector also has no recognized or ambiguous enclosure.
     const raw=geometry.review?grid(source,[]):geometry;
-    if(!raw.review&&!raw.tables.length){const projected=perspectiveGrid(source);if(projected){tables.push(projected);geometry.review=true;}}
+    if(!raw.review&&!raw.tables.length){const projected=perspectiveGrid(source,boxes);if(projected){tables.push(projected);geometry.review=true;}}
   }
   for(const b of boxes){
     const t=tables.find(g=>g.projected?
@@ -227,7 +328,7 @@ function structure(img,detected){
     blocks.push(b);
   }
   const typical=median(blocks.map(b=>b.h));
-  for(const b of blocks)if(b.y<height*.25&&Math.abs(b.x-width/2)<width*.16&&b.h>typical*1.28)b.role='title';
+  for(const b of blocks)if(b.y<height*.25&&Math.abs(b.x-width/2)<width*.16&&b.h>typical*1.28&&b.confidence>=.8&&(b.text.match(/[가-힣A-Za-z]/g)||[]).length>=3)b.role='title';
   const order=(a,b)=>Math.abs(a.y-b.y)<Math.min(a.h,b.h)*.45?a.x-b.x:a.y-b.y;
   blocks.sort(order);
   for(const t of tables){delete t.projected;for(const r of t.rows)for(const c of r){c.items.sort(order);c.text=c.items.map(b=>b.text).join(' ');}}

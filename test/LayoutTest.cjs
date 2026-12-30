@@ -83,3 +83,20 @@ test('perspective-distorted shadowed schedule preserves only a fully bounded thr
  assert.equal(p.tables[0].rows[0].length,3);
  assert.equal(p.review,true);
 });
+test('dense perspective department form keeps four columns and vertically merged departments',()=>{
+ const width=600,height=800,data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;data[i]=data[i+1]=data[i+2]=233-Math.round(x/width*65);data[i+3]=255;}
+ const tl=[66,110],tr=[557,117],bl=[32,665],br=[565,684];
+ const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ const point=(u,v)=>mix(mix(tl,tr,u),mix(bl,br,u),v);
+ function stroke(a,b){const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1]));for(let i=0;i<=n;i++){const [u,v]=mix(a,b,i/n);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const k=(Math.round(v)+dy)*width+Math.round(u)+dx;data[k*4]=data[k*4+1]=data[k*4+2]=38;}}}
+ const cols=[0,.09,.19,.30,1],rows=Array.from({length:17},(_,i)=>i/16);
+ const all=new Set([0,1,5,7,12,13,16]);
+ for(let r=0;r<rows.length;r++)stroke(point(all.has(r)?0:cols[1],rows[r]),point(1,rows[r]));
+ for(const c of cols)stroke(point(c,0),point(c,1));
+ const p=structure({width,height,data},[]);
+ assert.equal(p.tables.length,1);const t=p.tables[0];
+ assert.equal(t.rows.length,16);assert.equal(t.rows[0].length,4);
+ assert.equal(t.rows[1][0].rowSpan,4);assert.equal(t.rows[7][0].rowSpan,5);
+ assert.equal(t.rows[13][0].rowSpan,3);assert.equal(t.rows[2][0].covered,true);
+});

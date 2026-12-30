@@ -21,7 +21,7 @@ final class HwpxWriter {
         static Block table(String[][] cells,int[] widths,int[] heights){Block b=new Block();b.cells=cells;b.widths=widths;b.heights=heights;return b;}
         static Block table(String[][] cells,int[] widths,int[] heights,int[][] rowSpans,int[][] colSpans){Block b=table(cells,widths,heights);b.rowSpans=rowSpans;b.colSpans=colSpans;return b;}
     }
-    private int next=1, titlePara,titleChar,border;
+    private int next=1, titlePara,titleChar,border,cellPara,densePara,denseChar;
     private final Document section,header;
     private HwpxWriter(Document section,Document header){this.section=section;this.header=header;}
     static void write(InputStream template,OutputStream destination,List<Block> blocks)throws IOException{
@@ -95,17 +95,29 @@ final class HwpxWriter {
         Element para=cloneStyle("paraPr","paraProperties",0);titlePara=Integer.parseInt(para.getAttribute("id"));
         ((Element)para.getElementsByTagNameNS(HH,"align").item(0)).setAttribute("horizontal","CENTER");
         Element ch=cloneStyle("charPr","charProperties",0);titleChar=Integer.parseInt(ch.getAttribute("id"));ch.setAttribute("height","1600");
+        Element cp=cloneStyle("paraPr","paraProperties",0);cellPara=Integer.parseInt(cp.getAttribute("id"));
+        ((Element)cp.getElementsByTagNameNS(HH,"align").item(0)).setAttribute("horizontal","LEFT");
+        Element dp=cloneStyle("paraPr","paraProperties",0);densePara=Integer.parseInt(dp.getAttribute("id"));
+        ((Element)dp.getElementsByTagNameNS(HH,"align").item(0)).setAttribute("horizontal","LEFT");
+        dp.setAttribute("snapToGrid","0");
+        NodeList spacing=dp.getElementsByTagNameNS(HH,"lineSpacing");
+        for(int i=0;i<spacing.getLength();i++)((Element)spacing.item(i)).setAttribute("value","130");
+        Element dc=cloneStyle("charPr","charProperties",0);denseChar=Integer.parseInt(dc.getAttribute("id"));dc.setAttribute("height","800");
         Element fill=cloneStyle("borderFill","borderFills",1);border=Integer.parseInt(fill.getAttribute("id"));
         for(String edge:new String[]{"leftBorder","rightBorder","topBorder","bottomBorder"})((Element)fill.getElementsByTagNameNS(HH,edge).item(0)).setAttribute("type","SOLID");
     }
-    private Element paragraph(String text,boolean title){
-        Element p=hp("p","id",String.valueOf(next++),"paraPrIDRef",String.valueOf(title?titlePara:0),"styleIDRef","0","pageBreak","0","columnBreak","0","merged","0");
-        Element run=append(p,hp("run","charPrIDRef",String.valueOf(title?titleChar:0)));
+    private Element paragraph(String text,boolean title){return paragraph(text,title?titlePara:0,title?titleChar:0);}
+    private Element paragraph(String text,int para,int ch){
+        Element p=hp("p","id",String.valueOf(next++),"paraPrIDRef",String.valueOf(para),"styleIDRef","0","pageBreak","0","columnBreak","0","merged","0");
+        Element run=append(p,hp("run","charPrIDRef",String.valueOf(ch)));
         Element t=append(run,hp("t"));t.setTextContent(clean(text));return p;
     }
     private static String clean(String s){StringBuilder b=new StringBuilder();if(s!=null)for(int i=0;i<s.length();){int x=s.codePointAt(i);i+=Character.charCount(x);if(x==9||x==10||x==13||x>=32&&x<=0xD7FF||x>=0xE000&&x<=0xFFFD||x>=0x10000&&x<=0x10FFFF)b.appendCodePoint(x);}return b.toString();}
     private void table(Block b){
         int rows=b.cells.length,cols=b.widths.length;if(rows<1||rows>80||cols<1||cols>30||b.heights.length!=rows)throw new IllegalArgumentException("table dimensions");
+        boolean dense=rows>=10&&cols>=4;
+        String horizontalMargin=dense?"250":"510",verticalMargin=dense?"100":"141";
+        boolean headerRow=dense;for(int c=0;c<cols;c++)if(b.rowSpans!=null&&b.rowSpans[0][c]>1)headerRow=false;
         boolean[][] occupied=new boolean[rows][cols];
         for(int y=0;y<rows;y++){
             if(b.cells[y].length!=cols)throw new IllegalArgumentException("nonrectangular table");
@@ -125,10 +137,10 @@ final class HwpxWriter {
         int totalW=0,totalH=0;for(int w:b.widths){if(w<100)throw new IllegalArgumentException("width");totalW+=w;}for(int h:b.heights){if(h<100)throw new IllegalArgumentException("height");totalH+=h;}if(totalW>PAGE_WIDTH)throw new IllegalArgumentException("table too wide");
         Element p=paragraph("",false);section.getDocumentElement().appendChild(p);Element run=(Element)p.getFirstChild();remove(run.getElementsByTagNameNS(HP,"t"));
         String edge=String.valueOf(border);
-        Element table=append(run,hp("tbl","id",String.valueOf(100000+next++),"zOrder","0","numberingType","TABLE","textWrap","TOP_AND_BOTTOM","textFlow","BOTH_SIDES","lock","0","dropcapstyle","None","pageBreak","CELL","repeatHeader","0","rowCnt",String.valueOf(rows),"colCnt",String.valueOf(cols),"cellSpacing","0","borderFillIDRef",edge,"noAdjust","0"));
+        Element table=append(run,hp("tbl","id",String.valueOf(100000+next++),"zOrder","0","numberingType","TABLE","textWrap","TOP_AND_BOTTOM","textFlow","BOTH_SIDES","lock","0","dropcapstyle","None","pageBreak","CELL","repeatHeader",headerRow?"1":"0","rowCnt",String.valueOf(rows),"colCnt",String.valueOf(cols),"cellSpacing","0","borderFillIDRef",edge,"noAdjust","0"));
         append(table,hp("sz","width",String.valueOf(totalW),"widthRelTo","ABSOLUTE","height",String.valueOf(totalH),"heightRelTo","ABSOLUTE","protect","0"));
         append(table,hp("pos","treatAsChar","1","affectLSpacing","0","flowWithText","1","allowOverlap","0","holdAnchorAndSO","0","vertRelTo","PARA","horzRelTo","PARA","vertAlign","TOP","horzAlign","LEFT","vertOffset","0","horzOffset","0"));
-        append(table,hp("outMargin","left","0","right","0","top","0","bottom","0"));append(table,hp("inMargin","left","510","right","510","top","141","bottom","141"));
+        append(table,hp("outMargin","left","0","right","0","top","0","bottom","0"));append(table,hp("inMargin","left",horizontalMargin,"right",horizontalMargin,"top",verticalMargin,"bottom",verticalMargin));
         for(int y=0;y<rows;y++){
             if(b.cells[y].length!=cols)throw new IllegalArgumentException("nonrectangular table");
             Element tr=append(table,hp("tr"));
@@ -136,10 +148,10 @@ final class HwpxWriter {
                 int rs=b.rowSpans==null?1:b.rowSpans[y][x],cs=b.colSpans==null?1:b.colSpans[y][x];
                 if(rs==0&&cs==0)continue;
                 int sw=0,sh=0;for(int k=x;k<x+cs;k++)sw+=b.widths[k];for(int k=y;k<y+rs;k++)sh+=b.heights[k];
-                Element tc=append(tr,hp("tc","name","","header","0","hasMargin","0","protect","0","editable","0","dirty","1","borderFillIDRef",edge));
+                Element tc=append(tr,hp("tc","name","","header",headerRow&&y==0?"1":"0","hasMargin","0","protect","0","editable","0","dirty","1","borderFillIDRef",edge));
                 Element sub=append(tc,hp("subList","id","","textDirection","HORIZONTAL","lineWrap","BREAK","vertAlign","CENTER","linkListIDRef","0","linkListNextIDRef","0","textWidth","0","textHeight","0","hasTextRef","0","hasNumRef","0"));
-                append(sub,paragraph(b.cells[y][x],false));
-                append(tc,hp("cellAddr","colAddr",String.valueOf(x),"rowAddr",String.valueOf(y)));append(tc,hp("cellSpan","colSpan",String.valueOf(cs),"rowSpan",String.valueOf(rs)));append(tc,hp("cellSz","width",String.valueOf(sw),"height",String.valueOf(sh)));append(tc,hp("cellMargin","left","510","right","510","top","141","bottom","141"));
+                append(sub,paragraph(b.cells[y][x],dense?densePara:cellPara,dense?denseChar:0));
+                append(tc,hp("cellAddr","colAddr",String.valueOf(x),"rowAddr",String.valueOf(y)));append(tc,hp("cellSpan","colSpan",String.valueOf(cs),"rowSpan",String.valueOf(rs)));append(tc,hp("cellSz","width",String.valueOf(sw),"height",String.valueOf(sh)));append(tc,hp("cellMargin","left",horizontalMargin,"right",horizontalMargin,"top",verticalMargin,"bottom",verticalMargin));
             }
         }
     }
