@@ -23,5 +23,13 @@ const fs=require('node:fs'),path=require('node:path'),ort=require('../assets/ocr
     assert.equal(rows[1][2].text,'');assert.match(rows[2][1].text,/연락처/);
     fs.writeFileSync('build/'+name+'-layout.json',JSON.stringify(m.layout));
   }
-  console.log('Actual bundled OCR model integration: 5 documents (plain, table, rolled table, merged, rolled merged) passed');
+  const perspective=await read('perspective-form',1200,1600);
+  assert.equal(perspective.layout.tables.length,1,'paper perspective');
+  const pr=perspective.layout.tables[0].rows;
+  assert.equal(pr.length,6);assert.equal(pr[0].length,3);
+  assert.match(pr[0][0].text,/시간/);assert.match(pr[0][1].text,/내용/);assert.match(pr[0][2].text,/장소/);
+  assert.match(pr[1][0].text,/08:00/);assert.match(pr[1][1].text,/준비/);
+  assert.equal(perspective.layout.review,true);
+  fs.writeFileSync('build/perspective-form-layout.json',JSON.stringify(perspective.layout));
+  console.log('Actual bundled OCR model integration: 6 documents (plain, table, rolled table, merged, rolled merged, perspective) passed');
 })().catch(e=>{console.error(e);process.exit(1)});

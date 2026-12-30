@@ -31,17 +31,17 @@ final class HwpxWriter {
         }
         if(!Arrays.equals(files.get("mimetype"),"application/hwp+zip".getBytes(StandardCharsets.UTF_8)))throw new IOException("HWPX template invalid");
         try{
-            DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();f.setNamespaceAware(true);f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();f.setNamespaceAware(true);
             DocumentBuilder p=f.newDocumentBuilder();
-            Document sec=p.parse(new ByteArrayInputStream(files.get("Contents/section0.xml")));
-            Document head=p.parse(new ByteArrayInputStream(files.get("Contents/header.xml")));
+            Document sec=parseTemplate(p,files.get("Contents/section0.xml"));
+            Document head=parseTemplate(p,files.get("Contents/header.xml"));
             HwpxWriter w=new HwpxWriter(sec,head);w.prepare();
             StringBuilder summary=new StringBuilder();
             for(Block b:blocks){if(b.cells!=null){w.table(b);for(String[] row:b.cells){for(String cell:row)summary.append(cell).append('\t');summary.append('\n');}}
                 else {sec.getDocumentElement().appendChild(w.paragraph(b.text,b.title));summary.append(b.text).append('\n');}}
             files.put("Contents/section0.xml",xml(sec));files.put("Contents/header.xml",xml(head));
             files.put("Preview/PrvText.txt",summary.toString().getBytes(StandardCharsets.UTF_8));
-            Document meta=p.parse(new ByteArrayInputStream(files.get("Contents/content.hpf")));
+            Document meta=parseTemplate(p,files.get("Contents/content.hpf"));
             String opf="http://www.idpf.org/2007/opf/";
             Element mt=(Element)meta.getElementsByTagNameNS(opf,"title").item(0);
             if(mt!=null)mt.setTextContent(blocks.isEmpty()||blocks.get(0).cells!=null?"업무 노트":clean(blocks.get(0).text));
@@ -59,6 +59,18 @@ final class HwpxWriter {
             for(Map.Entry<String,byte[]> f:files.entrySet()){out.putNextEntry(new ZipEntry(f.getKey()));out.write(f.getValue());out.closeEntry();}
         }
     }
+    /** Bundled template XML only. Android's DOM factory does not support
+     * Xerces disallow-doctype-decl. Reject DTD/entity declarations before parsing
+     * and reject any external resolution; decode strictly as UTF-8 to prevent
+     * encoding-based bypass of the lexical check. */
+    private static Document parseTemplate(DocumentBuilder p,byte[] bytes)throws IOException,org.xml.sax.SAXException{
+        if(bytes==null)throw new IOException("HWPX 템플릿 구성 파일 없음");
+        String xml=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        if(xml.startsWith("\uFEFF"))xml=xml.substring(1);
+        if(xml.contains("<!DOCTYPE")||xml.contains("<!ENTITY")||xml.indexOf(0)>=0)throw new IOException("HWPX 템플릿 DTD 금지");
+        p.setEntityResolver((publicId,systemId)->{throw new org.xml.sax.SAXException("외부 엔티티 금지");});
+        return p.parse(new org.xml.sax.InputSource(new StringReader(xml)));
+    }
     private static byte[] xml(Document d)throws TransformerException{
         Transformer t=TransformerFactory.newInstance().newTransformer();t.setOutputProperty(OutputKeys.ENCODING,"UTF-8");
         ByteArrayOutputStream b=new ByteArrayOutputStream();t.transform(new DOMSource(d),new StreamResult(b));return b.toByteArray();
@@ -66,13 +78,17 @@ final class HwpxWriter {
     private static Element el(Document d,String ns,String name,String...attrs){Element e=d.createElementNS(ns,name);for(int i=0;i<attrs.length;i+=2)e.setAttribute(attrs[i],attrs[i+1]);return e;}
     private Element hp(String name,String...attrs){return el(section,HP,"hp:"+name,attrs);}
     private static Element append(Element parent,Element child){parent.appendChild(child);return child;}
-    private static void remove(NodeList list){while(list.getLength()>0){Node n=list.item(0);n.getParentNode().removeChild(n);}}
+    private static void remove(NodeList list){
+        // Works for both Android snapshot lists and desktop live lists.
+        List<Node> nodes=new ArrayList<>();for(int i=0;i<list.getLength();i++)nodes.add(list.item(i));
+        for(Node n:nodes)if(n!=null&&n.getParentNode()!=null)n.getParentNode().removeChild(n);
+    }
     private Element cloneStyle(String type,String parentType,int source){
         Element owner=(Element)header.getElementsByTagNameNS(HH,parentType).item(0);
         NodeList list=owner.getElementsByTagNameNS(HH,type);
         int max=-1;Element old=null;for(int i=0;i<list.getLength();i++){Element e=(Element)list.item(i);int id=Integer.parseInt(e.getAttribute("id"));max=Math.max(max,id);if(id==source)old=e;}
         if(old==null)throw new IllegalStateException(type);
-        Element copy=(Element)old.cloneNode(true);copy.setAttribute("id",String.valueOf(max+1));owner.appendChild(copy);owner.setAttribute("itemCnt",String.valueOf(list.getLength()));return copy;
+        int count=list.getLength();Element copy=(Element)old.cloneNode(true);copy.setAttribute("id",String.valueOf(max+1));owner.appendChild(copy);owner.setAttribute("itemCnt",String.valueOf(count+1));return copy;
     }
     private void prepare(){
         remove(section.getElementsByTagNameNS(HP,"linesegarray"));

@@ -97,6 +97,91 @@ function grid(img,boxes){
   }
   return {tables:result,review};
 }
+
+// Secondary detector for perspective-distorted, completely ruled tables.
+// Uses local contrast instead of absolute brightness (shadows are common).
+// Never infers missing or merged boundaries on this path.
+function perspectiveGrid(img){
+  const scale=Math.min(1,900/Math.max(img.width,img.height)),w=Math.round(img.width*scale),h=Math.round(img.height*scale);
+  if(w<120||h<120)return null;
+  const gray=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=4*(Math.min(img.height-1,Math.round(y/scale))*img.width+Math.min(img.width-1,Math.round(x/scale)));
+    gray[y*w+x]=(img.data[i]+img.data[i+1]+img.data[i+2])/3;
+  }
+  function detect(horizontal){
+    const length=horizontal?w:h,count=horizontal?h:w,ridge=new Uint8Array(w*h),points=[];
+    const k=horizontal?w:1;
+    for(let y=3;y<h-3;y++)for(let x=3;x<w-3;x++){
+      const i=y*w+x;if(gray[i]+10<Math.min(gray[i-3*k],gray[i+3*k])){ridge[i]=1;points.push([horizontal?x:y,horizontal?y:x]);}
+    }
+    // Bound work for heavily textured photos.
+    if(points.length>150000)return [];
+    const hits=[];
+    for(let k=-20;k<=20;k++){
+      const m=k/100,offset=Math.ceil(length*.22)+5,bins=new Uint32Array(count+2*offset);
+      for(const [t,p] of points){const b=Math.round(p-m*t)+offset;if(b>=0&&b<bins.length)bins[b]++;}
+      for(let b=1;b<bins.length-1;b++){
+        const score=bins[b-1]+bins[b]+bins[b+1];
+        if(bins[b]>=bins[b-1]&&bins[b]>=bins[b+1]&&score>length*.12)hits.push({m,b:b-offset,score});
+      }
+    }
+    hits.sort((a,b)=>b.score-a.score);const result=[];
+    for(const l of hits.slice(0,400)){
+      if(result.some(r=>Math.abs((r.b+r.m*length/2)-(l.b+l.m*length/2))<4&&Math.abs(r.m-l.m)<.04))continue;
+      let start=-1,end=-1,best=null,good=0;
+      const sample=t=>{const p=Math.round(l.b+l.m*t);for(let d=-2;d<=2;d++){
+        if(p+d<0||p+d>=count)continue;if(ridge[horizontal?(p+d)*w+t:t*w+p+d])return true;
+      }return false;};
+      const gap=Math.max(4,Math.round(length*.018));
+      for(let t=0;t<=length;t++){
+        if(t<length&&sample(t)){if(start<0)start=t;end=t;good++;}
+        else if(start>=0&&(t===length||t-end>gap)){if(!best||good>best.good)best={start,end,good};start=-1;end=-1;good=0;}
+      }
+      if(best&&best.end-best.start>=length*(horizontal?.20:.12)&&best.good/(best.end-best.start+1)>.72){result.push({...l,...best});if(result.length>=24)break;}
+    }
+    return result;
+  }
+  const H=detect(true),V=detect(false);if(H.length<3||V.length<3)return null;
+  const meet=(a,b)=>{const x=(b.m*a.b+b.b)/(1-b.m*a.m);return [x,a.m*x+a.b];};
+  const tol=Math.max(5,Math.min(w,h)*.013);
+  const within=(line,p)=>p>=line.start-tol&&p<=line.end+tol;
+  const full=(a,b,c,d)=>{const p=meet(a,c),q=meet(a,d),r=meet(b,c),s=meet(b,d);
+    return [[a,p[0],q[0]],[b,r[0],s[0]],[c,p[1],r[1]],[d,q[1],s[1]]].every(([l,g,k])=>within(l,g)&&within(l,k)&&Math.abs(g-k)>=20)
+      &&p[0]<q[0]&&r[0]<s[0]&&p[1]<r[1]&&q[1]<s[1];};
+  const distinct=(lines,mid,sep)=>{const out=[];for(const l of lines.sort((a,b)=>b.score-a.score)){
+    const p=l.b+l.m*mid;if(!out.some(r=>Math.abs(r.b+r.m*mid-p)<sep))out.push(l);
+  }return out.sort((a,b)=>a.b+a.m*mid-b.b-b.m*mid);};
+  let best=null;
+  for(const a of H)for(const b of H){
+    if(b.b+b.m*w/2-a.b-a.m*w/2<h*.065)continue;
+    for(const c of V)for(const d of V){
+      if(d.b+d.m*h/2-c.b-c.m*h/2<w*.13)continue;
+      // A straight, broken border isn't a perspective problem.
+      if(Math.abs(a.m-b.m)<.025&&Math.abs(c.m-d.m)<.025)continue;
+      if(!full(a,b,c,d))continue;
+      const p=meet(a,c),q=meet(a,d),r=meet(b,c),s=meet(b,d);
+      const area=(q[0]-p[0]+s[0]-r[0])*(r[1]-p[1]+s[1]-q[1])/4;
+      if(area<w*h*.045||(best&&area<best.area*.97))continue;
+      const mx=(p[0]+q[0]+r[0]+s[0])/4,my=(p[1]+q[1]+r[1]+s[1])/4;
+      const h0=a.b+a.m*mx,h1=b.b+b.m*mx,v0=c.b+c.m*my,v1=d.b+d.m*my;
+      const insideH=H.filter(l=>{const pos=l.b+l.m*mx;if(pos<=h0+tol||pos>=h1-tol)return false;return within(l,meet(l,c)[0])&&within(l,meet(l,d)[0]);});
+      const insideV=V.filter(l=>{const pos=l.b+l.m*my;if(pos<=v0+tol||pos>=v1-tol)return false;return within(l,meet(a,l)[1])&&within(l,meet(b,l)[1]);});
+      const hs=distinct([a,...insideH,b],mx,Math.max(5,h*.009)),vs=distinct([c,...insideV,d],my,Math.max(5,w*.009));
+      if(hs.length<3||vs.length<3||hs.length>81||vs.length>31)continue;
+      // Reject candidates with crossing internal lines. Perspective recovery
+      // stays explicitly review-required, and never infers merged-cell spans.
+      if(!hs.every((l,i)=>!i||(meet(l,c)[1]-meet(hs[i-1],c)[1]>3&&meet(l,d)[1]-meet(hs[i-1],d)[1]>3)))continue;
+      if(!vs.every((l,i)=>!i||(meet(a,l)[0]-meet(a,vs[i-1])[0]>3&&meet(b,l)[0]-meet(b,vs[i-1])[0]>3)))continue;
+      const score=area*(1+.018*(hs.length+vs.length));if(!best||score>best.score)best={area,score,hs,vs,mx,my};
+    }
+  }
+  if(!best)return null;
+  const {hs,vs,mx,my}=best;
+  const x=vs.map(l=>(l.b+l.m*my)/scale),y=hs.map(l=>(l.b+l.m*mx)/scale);
+  const rows=y.slice(1).map(()=>x.slice(1).map(()=>({text:'',items:[],review:true})));
+  return {x,y,rows,projected:{h:hs.map(l=>({m:l.m,b:l.b/scale})),v:vs.map(l=>({m:l.m,b:l.b/scale}))}};
+}
 function structure(img,detected){
   const {width,height}=img;
   const boxes=detected.filter(b=>typeof b.text==='string'&&b.text.trim()&&[b.x,b.y,b.w,b.h,b.score].every(Number.isFinite)&&b.w>0&&b.h>0)
@@ -116,10 +201,22 @@ function structure(img,detected){
     for(const b of boxes){const x=b.x-cx,y=b.y-cy;b.x=x*c+y*s+cx;b.y=-x*s+y*c+cy;b.angle-=tilt;}
   }
   const geometry=grid(source,boxes),tables=geometry.tables;const blocks=[];
+  if(!tables.length){
+    // A text mask may mark a rejected skewed candidate for review even when
+    // there was no enclosed orthogonal grid. Do not override genuine broken
+    // straight-grid evidence; permit perspective recovery only when the raw
+    // rule-only detector also has no recognized or ambiguous enclosure.
+    const raw=geometry.review?grid(source,[]):geometry;
+    if(!raw.review&&!raw.tables.length){const projected=perspectiveGrid(source);if(projected){tables.push(projected);geometry.review=true;}}
+  }
   for(const b of boxes){
-    const t=tables.find(g=>b.x>g.x[0]&&b.x<g.x.at(-1)&&b.y>g.y[0]&&b.y<g.y.at(-1));
+    const t=tables.find(g=>g.projected?
+      b.y>g.projected.h[0].b+g.projected.h[0].m*b.x&&b.y<g.projected.h.at(-1).b+g.projected.h.at(-1).m*b.x&&
+      b.x>g.projected.v[0].b+g.projected.v[0].m*b.y&&b.x<g.projected.v.at(-1).b+g.projected.v.at(-1).m*b.y:
+      b.x>g.x[0]&&b.x<g.x.at(-1)&&b.y>g.y[0]&&b.y<g.y.at(-1));
     if(t){
-      const row=t.y.findIndex(y=>y>b.y)-1,col=t.x.findIndex(x=>x>b.x)-1;
+      const row=t.projected?t.projected.h.findIndex(l=>l.b+l.m*b.x>b.y)-1:t.y.findIndex(y=>y>b.y)-1;
+      const col=t.projected?t.projected.v.findIndex(l=>l.b+l.m*b.y>b.x)-1:t.x.findIndex(x=>x>b.x)-1;
       if(row>=0&&col>=0){
         const hit=t.rows[row][col],r=hit.covered?hit.anchorRow:row,k=hit.covered?hit.anchorCol:col;
         const c=t.rows[r][k];c.items.push(b);
@@ -133,7 +230,7 @@ function structure(img,detected){
   for(const b of blocks)if(b.y<height*.25&&Math.abs(b.x-width/2)<width*.16&&b.h>typical*1.28)b.role='title';
   const order=(a,b)=>Math.abs(a.y-b.y)<Math.min(a.h,b.h)*.45?a.x-b.x:a.y-b.y;
   blocks.sort(order);
-  for(const t of tables)for(const r of t.rows)for(const c of r){c.items.sort(order);c.text=c.items.map(b=>b.text).join(' ');}
+  for(const t of tables){delete t.projected;for(const r of t.rows)for(const c of r){c.items.sort(order);c.text=c.items.map(b=>b.text).join(' ');}}
   return {width,height,blocks,tables,review:geometry.review||boxes.some(b=>b.review)||tables.some(t=>t.rows.some(r=>r.some(c=>c.review)))};
 }
 const api={structure};if(typeof module!=='undefined')module.exports=api;else root.FormLayout=api;

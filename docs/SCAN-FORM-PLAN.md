@@ -15,7 +15,7 @@ python - <<'PYCODE'
 from PIL import Image
 from pathlib import Path
 Path('build').mkdir(exist_ok=True)
-for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form'),('test/fixtures/form-merged.png','merged-form')]:
+for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form'),('test/fixtures/form-merged.png','merged-form'),('test/fixtures/form-perspective.png','perspective-form')]:
     im=Image.open(file).convert('RGBA')
     Path('build/'+name+'.rgba').write_bytes(im.tobytes())
     if name in ('form','merged-form'):
@@ -38,3 +38,11 @@ JDK로 HwpxWriterTest.java 및 FormDocumentTest.java를 실행한다. FormDocume
 - 구조 시험 8개, 기존 분류/저장 78개, 피드 6개, HWPX 7개, OCR-HWPX 9개, 병합 HWPX 10개씩(합성 좌표, 실제 OCR, 회전한 실제 OCR), OCR 모델 5문서 통과. 가상 4행×4열 표에서 제목 4열 병합, 신청인 2행 병합 및 12개의 실제 셀을 확인했다. 2.3도 회전 이미지도 확인했다.
 - Android SDK 36 전체 미서명 빌드 및 zipalign 검사 성공, kr.glassnote.app v0.5.1 code 6. 원본 서명 미확보, 실제 안드로이드 실행 및 업데이트 미검증. 기존 릴리스와 데이터는 변경하지 않았다.
 - 실제 공문에 복잡한 중첩표, 희미한 선, 심한 원근 왜곡, 글꼴, 직인 및 손글씨가 포함되면 원본 대조가 필요하다.
+
+## 0.5.2 실기 HWPX 저장·원근 표 개선 (시험판)
+- 0.5.1 실제 폰은 촬영·OCR 성공, 표 0개 및 저장 오류. AOSP DOM의 DocumentBuilderFactoryImpl은 Xerces disallow-doctype-decl 기능을 지원하지 않으므로 기존 코드가 ParserConfigurationException을 발생시키는 조건을 재현했다. AOSP의 NodeList는 스냅샷이므로 제거 후 목록이 자동 갱신되지 않는 문제도 재현했다.
+- 수정: 번들 XML만 엄격한 UTF-8로 디코딩하고 DTD/외부 엔티티를 차단한 뒤 표준 namespace-aware DOM 파서를 사용한다. 스냅샷 및 라이브 NodeList 모두 처리하고 style itemCnt를 올바르게 갱신한다. 안드로이드 17 Robolectric android-all의 실제 AOSP DOM 구현을 호스트 JVM에서 동작시켜 생성 및 XML 검증에 성공했다. Android 기기 자체에서의 실행 시험은 남아 있다.
+- 저장 실패 시 문서 구조/생성/저장 위치를 실제 오류 단계로 구분하고 문서 내용·경로를 진단 로그에 넣지 않는다. ACTION_CREATE_DOCUMENT로 새로 선택한 파일에 표준 쓰기 모드를 사용한다.
+- 원근 기울기와 그림자가 있는 사진에서 국소 대비와 교차 선분으로 닫힌 일반 표를 검출한다. 해당 경로는 병합을 추정하지 않으며 원본 대조 표시를 유지한다. 닫히지 않은 별도 표는 글자로 남긴다. 가상 6행×3열 복원과 실제 OCR-HWPX 생성 확인. 사용자 제공 사진의 화면 축소본에서도 첫 8행×3열 표를 확인했으며, 개인 사진/인식문은 개발 저장소에 포함하지 않는다.
+- 기존 사진에서 "양식 다시 인식"을 명시적으로 선택하면 재촬영 없이 처리하며, 성공 시 글자와 구조만 갱신하고 원본 사진은 자동 회전하지 않는다. 수동 교정 내용 덮어쓰기 여부를 사용자에게 알린다.
+- 호스트 시험: test/AndroidHwpxCompatibilityTest.java, test/PerspectiveFormTest.java. 실제 AOSP DOM 확인은 test/AndroidLibcoreHwpxTest.java를 컴파일한 뒤 classpath에 검증된 Robolectric android-all 17-robolectric-16653203.jar를 지정하여 실행(앱에 포함하지 않음).

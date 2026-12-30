@@ -69,3 +69,17 @@ test('L-shaped missing rules do not create nonrectangular merged cells',()=>{
  const p=structure(mergedPage('nonrectangular'),[block('확인 필요',300,250,100,14)]);
  assert.equal(p.tables.length,0);assert.equal(p.review,true);assert.equal(p.blocks[0].text,'확인 필요');
 });
+test('perspective-distorted shadowed schedule preserves only a fully bounded three-column table',()=>{
+ const width=600,height=800,data=new Uint8ClampedArray(width*height*4);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;data[i]=data[i+1]=data[i+2]=230-Math.round(x/width*70);data[i+3]=255;}
+ const tl=[65,170],tr=[525,155],bl=[85,565],br=[510,590];
+ const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+ function stroke(a,b){const n=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1]));for(let i=0;i<=n;i++){const [u,v]=mix(a,b,i/n);for(let dx=-1;dx<=1;dx++)for(let dy=-1;dy<=1;dy++){const k=(Math.round(v)+dy)*width+Math.round(u)+dx;data[k*4]=data[k*4+1]=data[k*4+2]=40;}}}
+ for(const t of [0,.11,.25,.48,.62,.86,1])stroke(mix(tl,bl,t),mix(tr,br,t));
+ for(const t of [0,.3,.75,1])stroke(mix(tl,tr,t),mix(bl,br,t));
+ const p=structure({width,height,data},[]);
+ assert.equal(p.tables.length,1);
+ assert.equal(p.tables[0].rows.length,6);
+ assert.equal(p.tables[0].rows[0].length,3);
+ assert.equal(p.review,true);
+});

@@ -19,7 +19,7 @@ final class FormDocument {
             JSONObject p=new JSONObject(layout);JSONArray grids=p.getJSONArray("tables");int n=0,merged=0;
             for(int i=0;i<grids.length();i++){JSONArray rows=grids.getJSONObject(i).getJSONArray("rows");for(int j=0;j<rows.length();j++){JSONArray row=rows.getJSONArray(j);for(int c=0;c<row.length();c++){JSONObject cell=row.getJSONObject(c);if(!cell.optBoolean("covered")){n++;if(cell.optInt("rowSpan",1)>1||cell.optInt("colSpan",1)>1)merged++;}}}}
             return "표 "+grids.length()+"개 · 셀 "+n+"개 · 병합 "+merged+"개 · 문단/글자 영역 "+p.getJSONArray("blocks").length()+"개"
-              +(p.optBoolean("review")?"\n확인이 필요한 글자 또는 표 경계가 있습니다.":"")+"\n병합표와 빈 칸을 원본과 대조하세요. 불명확한 선, 글꼴, 직인·손글씨는 정확히 복원되지 않을 수 있습니다.";
+              +(p.optBoolean("review")?"\n확인이 필요한 글자 또는 표 경계가 있습니다.":"")+(grids.length()==0?"\n표가 보이는 문서라면 정면에서 다시 찍어 주세요. 글자는 그대로 내보낼 수 있습니다.":"")+"\n병합표와 빈 칸을 원본과 대조하세요. 불명확한 선, 글꼴, 직인·손글씨는 정확히 복원되지 않을 수 있습니다.";
         }catch(JSONException e){return "양식 정보를 읽을 수 없습니다. 사진을 다시 읽어 주세요.";}
     }
     static List<HwpxWriter.Block> blocks(String text,String layout)throws IOException{

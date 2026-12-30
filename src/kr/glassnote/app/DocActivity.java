@@ -444,6 +444,10 @@ public class DocActivity extends Activity {
         body.setLineSpacing(0, 1.35f);
         column.addView(body, Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(16)));
         column.addView(ui.text(FormDocument.summary(note.layout), 15, Ui.GRAY, false), Ui.size(Ui.MATCH, Ui.WRAP, ui.dp(12)));
+        if (picture != null && !note.photo.isEmpty()) {
+            column.addView(ui.button("양식 다시 인식", 16, Ui.SOFT, Ui.BLUE, ui.dp(20), this::recognizeAgain),
+                    Ui.size(Ui.MATCH, ui.dp(56), ui.dp(8)));
+        }
         column.addView(ui.button("한글 HWPX로 저장", 17, Ui.BLUE, Color.WHITE, ui.dp(20), this::chooseHwpx),
                 Ui.size(Ui.MATCH, ui.dp(60), ui.dp(12)));
 
@@ -500,6 +504,18 @@ public class DocActivity extends Activity {
                 }).show();
     }
 
+    private void recognizeAgain() {
+        new AlertDialog.Builder(this).setTitle("사진에서 양식 다시 인식")
+                .setMessage("원본 사진은 그대로 둡니다. 성공하면 현재 글자와 표를 새 인식 결과로 바꿉니다. 직접 고친 내용이 있다면 먼저 저장해 두세요.")
+                .setNegativeButton("취소", null).setPositiveButton("다시 인식", (d,w) -> {
+                    Speaker.stop();
+                    fromGlasses = false;
+                    turns = 4; // 기존 원본 사진을 자동 회전하지 않는다.
+                    step = WORKING;
+                    readPhoto(note.photo);
+                }).show();
+    }
+
     private void chooseHwpx() {
         new AlertDialog.Builder(this).setTitle("한글 문서로 저장")
                 .setMessage(FormDocument.summary(note.layout) + "\n\n글자와 표는 편집할 수 있습니다. 원본과 대조하고 개인정보가 있는 경우 저장 위치를 확인하세요.")
@@ -516,20 +532,27 @@ public class DocActivity extends Activity {
     private void exportHwpx(Uri uri) {
         final String text = note.text, layout = note.layout;
         new Thread(() -> {
+            String stage = "문서 구조 읽기";
             try {
-                // 생성 성공 뒤에만 선택한 파일에 쓴다. 원본 기록과 사진은 수정하지 않는다.
+                java.util.List<HwpxWriter.Block> blocks = FormDocument.blocks(text, layout);
+                // 생성 성공 뒤에만 선택한 새 파일에 쓴다. 원본 기록과 사진은 수정하지 않는다.
+                stage = "한글 파일 만들기";
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 try (InputStream template = getAssets().open("hwpx/skeleton.hwpx")) {
-                    HwpxWriter.write(template, bytes, FormDocument.blocks(text, layout));
+                    HwpxWriter.write(template, bytes, blocks);
                 }
-                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                stage = "저장 위치에 쓰기";
+                // ACTION_CREATE_DOCUMENT에서 새로 만든 파일이므로 표준 쓰기 모드를 사용한다.
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "w")) {
                     if (out == null) throw new IOException("파일을 열지 못함");
                     bytes.writeTo(out);
                 }
                 handler.post(() -> { if (!isDestroyed()) tell("한글 HWPX 파일을 저장했습니다. 한글에서 열어 원본과 대조하세요."); });
             } catch (IOException | RuntimeException e) {
-                Log.w("GlassNote", "hwpx export", e);
-                handler.post(() -> { if (!isDestroyed()) tell("한글 문서를 저장하지 못했습니다. 원본 기록은 그대로 있습니다."); });
+                // 경로, 이름, 문서 내용은 진단에 포함하지 않는다.
+                final String diagnostic = stage + " (" + (e.getCause()==null?e:e.getCause()).getClass().getSimpleName() + ")";
+                Log.w("GlassNote", "hwpx export: " + diagnostic);
+                handler.post(() -> { if (!isDestroyed()) tell("한글 문서를 저장하지 못했습니다. 원본 기록은 그대로 있습니다.\n\n확인 단계: " + diagnostic + "\n저장 위치 오류라면 내장 저장소의 다운로드 폴더를 선택해 보세요."); });
             }
         }, "hwpx").start();
     }
