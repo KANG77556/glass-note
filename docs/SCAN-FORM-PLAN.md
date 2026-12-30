@@ -15,11 +15,11 @@ python - <<'PYCODE'
 from PIL import Image
 from pathlib import Path
 Path('build').mkdir(exist_ok=True)
-for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form')]:
+for file, name in [('ci/doc.jpg','letter'),('test/fixtures/form-basic.png','form'),('test/fixtures/form-merged.png','merged-form')]:
     im=Image.open(file).convert('RGBA')
     Path('build/'+name+'.rgba').write_bytes(im.tobytes())
-    if name=='form':
-        Path('build/form-tilted.rgba').write_bytes(im.rotate(2.3,resample=Image.Resampling.BICUBIC,fillcolor='white').tobytes())
+    if name in ('form','merged-form'):
+        Path('build/'+name+'-tilted.rgba').write_bytes(im.rotate(2.3,resample=Image.Resampling.BICUBIC,fillcolor='white').tobytes())
 PYCODE
 node test/OcrFormTest.cjs
 ```
@@ -31,3 +31,10 @@ JDK로 HwpxWriterTest.java 및 FormDocumentTest.java를 실행한다. FormDocume
 - 기존 Java 분류/저장 78개, 업데이트 피드 6개, HWPX 패키징 7개, OCR-HWPX 9개, 구조 5개 및 번들 OCR 모델 3문서(기존 공문, 가상 표, 2.3도 회전한 가상 표) 통과.
 - 가상 양식 4행 2열 + 빈 칸, 제목, 본문 내용 복원 확인. HWPX ZIP/XML 검사 성공. 한컴오피스 렌더링/편집과 실제 폰·글라스 촬영, DB 3→4 실제 마이그레이션, 복잡한 병합표·직인·손글씨·원근 왜곡은 아직 검증하지 않음.
 - 가상 시험 스크립트는 실패를 기록한 경우 종료코드 1로 반환하도록 보완. 기존 최신 실행 52113552945의 업데이트 시험 2개는 GitHub raw HTTP 503 때문에 실패했음; 원격 배포 상태는 변경하지 않음.
+
+## 0.5.1 병합표 개선 (개발 후보)
+- 닫힌 표의 각 가로·세로 구간을 실제 픽셀로 확인한다. 누락된 내부 구간으로 연결된 영역이 직사각형일 때만 병합하고, 일부 끊김·비직사각형·불명확한 선은 글자와 확인 필요 상태를 보존한다. 글자가 경계를 가릴 때는 양쪽의 충분한 빈 구간을 확인하며 검토 표시를 남긴다.
+- HWPX는 실제 rowSpan/colSpan과 합산 셀 크기를 사용한다. 덮인 칸에 글자가 있거나 범위가 겹치면 내보내기를 거부한다. 기존 비병합 양식과 빈 칸 유지.
+- 구조 시험 8개, 기존 분류/저장 78개, 피드 6개, HWPX 7개, OCR-HWPX 9개, 병합 HWPX 10개씩(합성 좌표, 실제 OCR, 회전한 실제 OCR), OCR 모델 5문서 통과. 가상 4행×4열 표에서 제목 4열 병합, 신청인 2행 병합 및 12개의 실제 셀을 확인했다. 2.3도 회전 이미지도 확인했다.
+- Android SDK 36 전체 미서명 빌드 및 zipalign 검사 성공, kr.glassnote.app v0.5.1 code 6. 원본 서명 미확보, 실제 안드로이드 실행 및 업데이트 미검증. 기존 릴리스와 데이터는 변경하지 않았다.
+- 실제 공문에 복잡한 중첩표, 희미한 선, 심한 원근 왜곡, 글꼴, 직인 및 손글씨가 포함되면 원본 대조가 필요하다.

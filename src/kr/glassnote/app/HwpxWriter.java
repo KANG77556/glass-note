@@ -16,9 +16,10 @@ final class HwpxWriter {
     private static final String HH="http://www.hancom.co.kr/hwpml/2011/head";
     static final int PAGE_WIDTH=42520;
     static final class Block {
-        String text; boolean title; String[][] cells; int[] widths, heights;
+        String text; boolean title; String[][] cells; int[] widths, heights; int[][] rowSpans,colSpans;
         static Block text(String text,boolean title){Block b=new Block();b.text=text;b.title=title;return b;}
         static Block table(String[][] cells,int[] widths,int[] heights){Block b=new Block();b.cells=cells;b.widths=widths;b.heights=heights;return b;}
+        static Block table(String[][] cells,int[] widths,int[] heights,int[][] rowSpans,int[][] colSpans){Block b=table(cells,widths,heights);b.rowSpans=rowSpans;b.colSpans=colSpans;return b;}
     }
     private int next=1, titlePara,titleChar,border;
     private final Document section,header;
@@ -89,6 +90,22 @@ final class HwpxWriter {
     private static String clean(String s){StringBuilder b=new StringBuilder();if(s!=null)for(int i=0;i<s.length();){int x=s.codePointAt(i);i+=Character.charCount(x);if(x==9||x==10||x==13||x>=32&&x<=0xD7FF||x>=0xE000&&x<=0xFFFD||x>=0x10000&&x<=0x10FFFF)b.appendCodePoint(x);}return b.toString();}
     private void table(Block b){
         int rows=b.cells.length,cols=b.widths.length;if(rows<1||rows>80||cols<1||cols>30||b.heights.length!=rows)throw new IllegalArgumentException("table dimensions");
+        boolean[][] occupied=new boolean[rows][cols];
+        for(int y=0;y<rows;y++){
+            if(b.cells[y].length!=cols)throw new IllegalArgumentException("nonrectangular table");
+            for(int x=0;x<cols;x++){
+                int rs=b.rowSpans==null?1:b.rowSpans[y][x],cs=b.colSpans==null?1:b.colSpans[y][x];
+                if(occupied[y][x]){
+                    if(rs!=0||cs!=0||!b.cells[y][x].isEmpty())throw new IllegalArgumentException("overlapping or nonempty covered cell");
+                    continue;
+                }
+                if(rs<1||cs<1||rs>rows-y||cs>cols-x)throw new IllegalArgumentException("invalid cell span");
+                for(int r=y;r<y+rs;r++)for(int c=x;c<x+cs;c++){
+                    if(occupied[r][c])throw new IllegalArgumentException("overlapping spans");
+                    occupied[r][c]=true;
+                }
+            }
+        }
         int totalW=0,totalH=0;for(int w:b.widths){if(w<100)throw new IllegalArgumentException("width");totalW+=w;}for(int h:b.heights){if(h<100)throw new IllegalArgumentException("height");totalH+=h;}if(totalW>PAGE_WIDTH)throw new IllegalArgumentException("table too wide");
         Element p=paragraph("",false);section.getDocumentElement().appendChild(p);Element run=(Element)p.getFirstChild();remove(run.getElementsByTagNameNS(HP,"t"));
         String edge=String.valueOf(border);
@@ -100,10 +117,13 @@ final class HwpxWriter {
             if(b.cells[y].length!=cols)throw new IllegalArgumentException("nonrectangular table");
             Element tr=append(table,hp("tr"));
             for(int x=0;x<cols;x++){
+                int rs=b.rowSpans==null?1:b.rowSpans[y][x],cs=b.colSpans==null?1:b.colSpans[y][x];
+                if(rs==0&&cs==0)continue;
+                int sw=0,sh=0;for(int k=x;k<x+cs;k++)sw+=b.widths[k];for(int k=y;k<y+rs;k++)sh+=b.heights[k];
                 Element tc=append(tr,hp("tc","name","","header","0","hasMargin","0","protect","0","editable","0","dirty","1","borderFillIDRef",edge));
                 Element sub=append(tc,hp("subList","id","","textDirection","HORIZONTAL","lineWrap","BREAK","vertAlign","CENTER","linkListIDRef","0","linkListNextIDRef","0","textWidth","0","textHeight","0","hasTextRef","0","hasNumRef","0"));
                 append(sub,paragraph(b.cells[y][x],false));
-                append(tc,hp("cellAddr","colAddr",String.valueOf(x),"rowAddr",String.valueOf(y)));append(tc,hp("cellSpan","colSpan","1","rowSpan","1"));append(tc,hp("cellSz","width",String.valueOf(b.widths[x]),"height",String.valueOf(b.heights[y])));append(tc,hp("cellMargin","left","510","right","510","top","141","bottom","141"));
+                append(tc,hp("cellAddr","colAddr",String.valueOf(x),"rowAddr",String.valueOf(y)));append(tc,hp("cellSpan","colSpan",String.valueOf(cs),"rowSpan",String.valueOf(rs)));append(tc,hp("cellSz","width",String.valueOf(sw),"height",String.valueOf(sh)));append(tc,hp("cellMargin","left","510","right","510","top","141","bottom","141"));
             }
         }
     }

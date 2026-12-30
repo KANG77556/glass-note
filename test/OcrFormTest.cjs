@@ -14,5 +14,14 @@ const fs=require('node:fs'),path=require('node:path'),ort=require('../assets/ocr
   const tilted=await read('form-tilted',1200,1600);
   assert.equal(tilted.layout.tables.length,1);assert.equal(tilted.layout.tables[0].rows[2][1].text.replace(/\s/g,''),'자료정리');
   fs.writeFileSync('build/scan-form-ocr.json',JSON.stringify(form));fs.writeFileSync('build/scan-letter-ocr.json',JSON.stringify(orig));
-  console.log('Actual bundled OCR model integration: 3 documents (plain, table, rolled table) passed');
+  for(const name of ['merged-form','merged-form-tilted']){
+    const m=await read(name,1200,1600);
+    assert.equal(m.layout.tables.length,1,name);
+    const rows=m.layout.tables[0].rows;
+    assert.equal(rows.length,4);assert.equal(rows[0][0].colSpan,4);assert.match(rows[0][0].text,/업무\s*신청서/);
+    assert.equal(rows[1][0].rowSpan,2);assert.match(rows[1][0].text,/신청인/);
+    assert.equal(rows[1][2].text,'');assert.match(rows[2][1].text,/연락처/);
+    fs.writeFileSync('build/'+name+'-layout.json',JSON.stringify(m.layout));
+  }
+  console.log('Actual bundled OCR model integration: 5 documents (plain, table, rolled table, merged, rolled merged) passed');
 })().catch(e=>{console.error(e);process.exit(1)});
